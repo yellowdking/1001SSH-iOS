@@ -39,7 +39,11 @@ extension View {
     @ViewBuilder
     func agAdaptiveSheet(wide: Bool = true) -> some View {
         if #available(iOS 18.0, *) {
-            self.presentationSizing(wide ? .page : .form)
+            if wide {
+                self.presentationSizing(.page)
+            } else {
+                self.presentationSizing(.form)
+            }
         } else {
             self
         }

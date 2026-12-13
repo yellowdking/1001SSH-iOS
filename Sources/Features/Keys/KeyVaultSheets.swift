@@ -277,48 +277,14 @@ struct UnlockKeySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if !results.isEmpty {
-                        VStack(spacing: 6) {
-                            ForEach(results) { res in
-                                let label = res.serverName.isEmpty ? res.serverId : res.serverName
-                                let msg = res.message.isEmpty ? (res.ok ? "已恢复密码" : "失败") : res.message
-                                AgBanner(text: "\(label): \(msg)", color: res.ok ? AgPalette.green : AgPalette.red)
-                            }
-                        }
-                    }
+                    unlockResultsBanner
 
                     if boundServers.isEmpty {
                         AgEmptyState(icon: "server.rack", title: "暂无绑定主机")
                     } else {
                         VStack(spacing: 8) {
                             ForEach(boundServers) { srv in
-                                let checked = selectedIds.contains(srv.id)
-                                Button {
-                                    guard !isUnlocking else { return }
-                                    if checked { selectedIds.remove(srv.id) } else { selectedIds.insert(srv.id) }
-                                } label: {
-                                    HStack(spacing: 10) {
-                                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
-                                            .font(.system(size: 18))
-                                            .foregroundColor(checked ? AgPalette.cyan : AgPalette.textMuted)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(srv.name.isEmpty ? srv.host : srv.name)
-                                                .font(.system(size: 14.5, weight: .medium))
-                                                .foregroundColor(AgPalette.textPrimary)
-                                            Text("\(srv.username)@\(srv.host):\(srv.port)")
-                                                .font(AgFont.mono(11.5))
-                                                .foregroundColor(AgPalette.textMuted)
-                                        }
-                                        Spacer()
-                                    }
-                                    .padding(11)
-                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(AgPalette.card))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .strokeBorder(checked ? AgPalette.cyan.opacity(0.6) : AgPalette.border, lineWidth: 1)
-                                    )
-                                }
-                                .buttonStyle(.plain)
+                                boundServerRow(srv)
                             }
                         }
 
@@ -326,8 +292,8 @@ struct UnlockKeySheet: View {
                             label: "新密码",
                             placeholder: "输入新的 SSH 登录密码",
                             text: $password,
-                            monospaced: true,
                             isSecure: false,
+                            monospaced: true,
                             keyboard: .asciiCapable
                         )
                     }
@@ -336,29 +302,7 @@ struct UnlockKeySheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom) {
-                if !boundServers.isEmpty {
-                    VStack(spacing: 0) {
-                        Divider().overlay(AgPalette.border)
-                        AgPrimaryButton(title: "恢复密码登录", isLoading: isUnlocking) {
-                            guard canSubmit, !isUnlocking else { return }
-                            AgKeyboard.dismiss()
-                            isUnlocking = true
-                            let targetPass = password
-                            Task {
-                                results = await keys.unlockSSHKeyToPassword(
-                                    keyId: key.id,
-                                    serverIds: Array(selectedIds),
-                                    password: targetPass
-                                )
-                                isUnlocking = false
-                            }
-                        }
-                        .disabled(!canSubmit)
-                        .opacity(!canSubmit && !isUnlocking ? 0.45 : 1.0)
-                        .padding(16)
-                    }
-                    .background(AgPalette.bg.opacity(0.96))
-                }
+                unlockFooterBar
             }
             .background(AgPalette.bg.ignoresSafeArea())
             .navigationTitle("解除绑定")
@@ -373,6 +317,76 @@ struct UnlockKeySheet: View {
             }
         }
         .agCompactDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private var unlockResultsBanner: some View {
+        if !results.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(results) { res in
+                    let label = res.serverName.isEmpty ? res.serverId : res.serverName
+                    let msg = res.message.isEmpty ? (res.ok ? "已恢复密码" : "失败") : res.message
+                    AgBanner(text: "\(label): \(msg)", color: res.ok ? AgPalette.green : AgPalette.red)
+                }
+            }
+        }
+    }
+
+    private func boundServerRow(_ srv: ServerView) -> some View {
+        let checked = selectedIds.contains(srv.id)
+        return Button {
+            guard !isUnlocking else { return }
+            if checked { selectedIds.remove(srv.id) } else { selectedIds.insert(srv.id) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18))
+                    .foregroundColor(checked ? AgPalette.cyan : AgPalette.textMuted)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(srv.name.isEmpty ? srv.host : srv.name)
+                        .font(.system(size: 14.5, weight: .medium))
+                        .foregroundColor(AgPalette.textPrimary)
+                    Text("\(srv.username)@\(srv.host):\(srv.port)")
+                        .font(AgFont.mono(11.5))
+                        .foregroundColor(AgPalette.textMuted)
+                }
+                Spacer()
+            }
+            .padding(11)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(AgPalette.card))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(checked ? AgPalette.cyan.opacity(0.6) : AgPalette.border, lineWidth: 1)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var unlockFooterBar: some View {
+        if !boundServers.isEmpty {
+            VStack(spacing: 0) {
+                Divider().overlay(AgPalette.border)
+                AgPrimaryButton(title: "恢复密码登录", isLoading: isUnlocking) {
+                    guard canSubmit, !isUnlocking else { return }
+                    AgKeyboard.dismiss()
+                    isUnlocking = true
+                    let targetPass = password
+                    Task {
+                        results = await keys.unlockSSHKeyToPassword(
+                            keyId: key.id,
+                            serverIds: Array(selectedIds),
+                            password: targetPass
+                        )
+                        isUnlocking = false
+                    }
+                }
+                .disabled(!canSubmit)
+                .opacity(!canSubmit && !isUnlocking ? 0.45 : 1.0)
+                .padding(16)
+            }
+            .background(AgPalette.bg.opacity(0.96))
+        }
     }
 }
 
