@@ -15,7 +15,7 @@ struct CoreTextFontSet {
     let ascent: CGFloat
 
     init(size: CGFloat) {
-        let clamped = min(22, max(10, size))
+        let clamped = min(26, max(10, size))
         self.fontSize = clamped
         let reg = CTFontCreateWithName("Menlo-Regular" as CFString, clamped, nil)
         let bld = CTFontCreateWithName("Menlo-Bold" as CFString, clamped, nil)
@@ -77,6 +77,11 @@ class TerminalKeyResponderView: UIView, UITextInput {
     var onMarkedTextChanged: (() -> Void)?
     var onMarkedText: ((String, NSRange) -> Void)?
     var onInterceptTab: (() -> Bool)?
+    var onSelectTabIndexShortcut: ((Int) -> Void)?
+    var onCloseTabShortcut: (() -> Void)?
+    var onZoomFontShortcut: ((Int) -> Void)?
+    var onOpenOpsShortcut: (() -> Void)?
+    var onOpenSftpShortcut: (() -> Void)?
 
     private(set) var markedBuffer: String = ""
     private var markedSelectedNSRange = NSRange(location: 0, length: 0)
@@ -93,7 +98,7 @@ class TerminalKeyResponderView: UIView, UITextInput {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardType: UIKeyboardType = .default
-    var keyboardAppearance: UIKeyboardAppearance = .dark
+    var keyboardAppearance: UIKeyboardAppearance = .light
     var returnKeyType: UIReturnKeyType = .default
 
     func setPreferASCIIKeyboard(_ preferASCII: Bool) {
@@ -314,9 +319,12 @@ class TerminalKeyResponderView: UIView, UITextInput {
 
     private func buildHardwareKeyCommands() -> [UIKeyCommand] {
         var cmds: [UIKeyCommand] = []
-        func addCmd(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector) {
+        func addCmd(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, title: String? = nil) {
             let cmd = UIKeyCommand(input: input, modifierFlags: flags, action: action)
             cmd.wantsPriorityOverSystemBehavior = true
+            if let title {
+                cmd.discoverabilityTitle = title
+            }
             cmds.append(cmd)
         }
 
@@ -340,17 +348,45 @@ class TerminalKeyResponderView: UIView, UITextInput {
         addCmd(UIKeyCommand.inputPageUp, [], #selector(handlePageUpKey))
         addCmd(UIKeyCommand.inputPageDown, [], #selector(handlePageDownKey))
 
+        let fnInputs = [
+            UIKeyCommand.f1, UIKeyCommand.f2, UIKeyCommand.f3, UIKeyCommand.f4,
+            UIKeyCommand.f5, UIKeyCommand.f6, UIKeyCommand.f7, UIKeyCommand.f8,
+            UIKeyCommand.f9, UIKeyCommand.f10, UIKeyCommand.f11, UIKeyCommand.f12
+        ]
+        for input in fnInputs {
+            addCmd(input, [], #selector(handleFnKey(_:)))
+        }
+
         for scalar in UInt8(ascii: "a")...UInt8(ascii: "z") {
-            addCmd(String(UnicodeScalar(scalar)), [.control], #selector(handleCtrlKey(_:)))
+            let ch = String(UnicodeScalar(scalar))
+            addCmd(ch, [.control], #selector(handleCtrlKey(_:)))
+            addCmd(ch, [.alternate], #selector(handleAltKey(_:)))
+        }
+        for scalar in UInt8(ascii: "0")...UInt8(ascii: "9") {
+            let ch = String(UnicodeScalar(scalar))
+            addCmd(ch, [.alternate], #selector(handleAltKey(_:)))
         }
         for punct in ["[", "\\", "]", "-", "/", " "] {
             addCmd(punct, [.control], #selector(handleCtrlKey(_:)))
         }
+        for sym in [".", ",", "/", "-", "_", "=", "[", "]", "\\", ";", "'", "`", " "] {
+            addCmd(sym, [.alternate], #selector(handleAltKey(_:)))
+        }
 
-        addCmd("c", [.command], #selector(handleCmdCopy))
-        addCmd("v", [.command], #selector(handleCmdPaste))
-        addCmd("f", [.command], #selector(handleCmdFind))
-        addCmd("k", [.command], #selector(handleCmdClear))
+        addCmd("c", [.command], #selector(handleCmdCopy), title: "复制")
+        addCmd("v", [.command], #selector(handleCmdPaste), title: "粘贴")
+        addCmd("f", [.command], #selector(handleCmdFind), title: "查找")
+        addCmd("k", [.command], #selector(handleCmdClear), title: "清屏")
+        addCmd("w", [.command], #selector(handleCmdCloseTab), title: "关闭会话")
+        addCmd("=", [.command], #selector(handleCmdZoomIn), title: "放大字体")
+        addCmd("-", [.command], #selector(handleCmdZoomOut), title: "缩小字体")
+        addCmd("0", [.command], #selector(handleCmdZoomReset), title: "默认字号")
+        addCmd("o", [.command], #selector(handleCmdOpenOps), title: "运维")
+        addCmd("e", [.command], #selector(handleCmdOpenSftp), title: "文件")
+
+        for idx in 1...9 {
+            addCmd(String(idx), [.command], #selector(handleCmdSelectTab(_:)), title: idx == 1 ? "切换会话 1–9" : nil)
+        }
         return cmds
     }
 
@@ -368,6 +404,43 @@ class TerminalKeyResponderView: UIView, UITextInput {
     @objc private func handleCmdPaste() { onPasteShortcut?() }
     @objc private func handleCmdFind() { onSearchShortcut?() }
     @objc private func handleCmdClear() { onSendRawSequence?("\u{0C}") }
+    @objc private func handleCmdCloseTab() { onCloseTabShortcut?() }
+    @objc private func handleCmdZoomIn() { onZoomFontShortcut?(1) }
+    @objc private func handleCmdZoomOut() { onZoomFontShortcut?(-1) }
+    @objc private func handleCmdZoomReset() { onZoomFontShortcut?(0) }
+    @objc private func handleCmdOpenOps() { onOpenOpsShortcut?() }
+    @objc private func handleCmdOpenSftp() { onOpenSftpShortcut?() }
+
+    @objc private func handleCmdSelectTab(_ sender: UIKeyCommand) {
+        guard let raw = sender.input, let n = Int(raw), (1...9).contains(n) else { return }
+        onSelectTabIndexShortcut?(n - 1)
+    }
+
+    @objc private func handleAltKey(_ sender: UIKeyCommand) {
+        guard let input = sender.input, !input.isEmpty else { return }
+        onSendRawSequence?("\u{1B}\(input)")
+    }
+
+    @objc private func handleFnKey(_ sender: UIKeyCommand) {
+        guard let input = sender.input else { return }
+        let seq: String
+        switch input {
+        case UIKeyCommand.f1: seq = "\u{1B}OP"
+        case UIKeyCommand.f2: seq = "\u{1B}OQ"
+        case UIKeyCommand.f3: seq = "\u{1B}OR"
+        case UIKeyCommand.f4: seq = "\u{1B}OS"
+        case UIKeyCommand.f5: seq = "\u{1B}[15~"
+        case UIKeyCommand.f6: seq = "\u{1B}[17~"
+        case UIKeyCommand.f7: seq = "\u{1B}[18~"
+        case UIKeyCommand.f8: seq = "\u{1B}[19~"
+        case UIKeyCommand.f9: seq = "\u{1B}[20~"
+        case UIKeyCommand.f10: seq = "\u{1B}[21~"
+        case UIKeyCommand.f11: seq = "\u{1B}[23~"
+        case UIKeyCommand.f12: seq = "\u{1B}[24~"
+        default: return
+        }
+        onSendRawSequence?(seq)
+    }
 
     @objc private func handleArrowKey(_ sender: UIKeyCommand) {
         guard let input = sender.input else { return }
@@ -417,6 +490,11 @@ struct TerminalRenderRepresentable: UIViewRepresentable {
     let onRequestPaste: () -> Void
     let onToggleSearch: () -> Void
     var onAcceptTopCompletion: (() -> Bool)? = nil
+    var onSelectTabIndexShortcut: ((Int) -> Void)? = nil
+    var onCloseTabShortcut: (() -> Void)? = nil
+    var onZoomFontShortcut: ((Int) -> Void)? = nil
+    var onOpenOpsShortcut: (() -> Void)? = nil
+    var onOpenSftpShortcut: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> TerminalCanvasUIView {
         let view = TerminalCanvasUIView(frame: .zero)
@@ -474,6 +552,11 @@ struct TerminalRenderRepresentable: UIViewRepresentable {
         view.onPasteShortcut = onRequestPaste
         view.onSearchShortcut = onToggleSearch
         view.onInterceptTab = onAcceptTopCompletion
+        view.onSelectTabIndexShortcut = onSelectTabIndexShortcut
+        view.onCloseTabShortcut = onCloseTabShortcut
+        view.onZoomFontShortcut = onZoomFontShortcut
+        view.onOpenOpsShortcut = onOpenOpsShortcut
+        view.onOpenSftpShortcut = onOpenSftpShortcut
         view.onGridResize = onResize
         view.onFontSizeChanged = onFontSizeChanged
         view.onFontSizeCommitted = onFontSizeCommitted

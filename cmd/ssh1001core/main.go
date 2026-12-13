@@ -1,6 +1,6 @@
 package main
 
-import "github.com/yellowdking/GravitySSH/core/engine"
+import "github.com/yellowdking/1001SSH/core/engine"
 
 var globalEngine = engine.NewEngine()
 

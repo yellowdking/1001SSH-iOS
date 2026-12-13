@@ -23,7 +23,7 @@ final class AppCoordinator: ObservableObject {
     let batch: BatchStore
     let snapshots: SnapshotsStore
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     nonisolated let keychain: KeychainMasterKeyStore
     nonisolated let bgGuard: BackgroundSessionGuard
 
@@ -34,7 +34,7 @@ final class AppCoordinator: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
 
     init(
-        core: GravityCoreBridge = .shared,
+        core: Ssh1001CoreBridge = .shared,
         keychain: KeychainMasterKeyStore = .shared,
         bgGuard: BackgroundSessionGuard = .shared,
         defaults: UserDefaults = .standard
@@ -150,7 +150,7 @@ final class AppCoordinator: ObservableObject {
 
             var initState = try await core.initialize(
                 dataDir: dataDir.path, tempDir: tempDir.path,
-                deviceName: devName.isEmpty ? "iPhone" : devName,
+                deviceName: devName.isEmpty ? AgDevice.defaultDeviceLabel : devName,
                 appVersion: settings.appVersion, deviceKeyHex: deviceKeyHex
             )
             if !initState.locked && !initState.hasPassword && lock.biometricUnlockEnabled
@@ -176,13 +176,13 @@ final class AppCoordinator: ObservableObject {
     private func prepareSandboxDirectories() throws -> (URL, URL) {
         let fm = FileManager.default
         let appSupport = try fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        var dataDir = appSupport.appendingPathComponent("GravitySSH", isDirectory: true)
+        var dataDir = appSupport.appendingPathComponent("1001SSH", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         var resourceValues = URLResourceValues()
         resourceValues.isExcludedFromBackup = true
         try? dataDir.setResourceValues(resourceValues)
 
-        let tempDir = fm.temporaryDirectory.appendingPathComponent("GravitySSH-Temp", isDirectory: true)
+        let tempDir = fm.temporaryDirectory.appendingPathComponent("1001SSH-Temp", isDirectory: true)
         if fm.fileExists(atPath: tempDir.path) { try? fm.removeItem(at: tempDir) }
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         return (dataDir, tempDir)
@@ -270,6 +270,14 @@ final class AppCoordinator: ObservableObject {
             if !lock.isLocked, let prog = env.composeProgress {
                 terminal.handleComposeUpdateProgress(prog)
                 ops.handleComposeUpdateProgress(prog)
+            }
+        case "docker:update-summary":
+            if !lock.isLocked, var summary = env.dockerUpdate {
+                if summary.sessionId.isEmpty, let sid = env.sessionId, !sid.isEmpty {
+                    summary.sessionId = sid
+                }
+                terminal.handleDockerUpdateSummary(summary)
+                ops.handleDockerUpdateSummary(summary)
             }
         case "proxy:session-status":
             if !lock.isLocked, let st = env.remoteProxy {
@@ -373,7 +381,7 @@ struct StoreInjection: ViewModifier {
     func body(content: Content) -> some View {
         content
             .id(settingsStore.activeSkin)
-            .preferredColorScheme(settingsStore.activeSkin.isLight ? .light : .dark)
+            .preferredColorScheme(.light)
             .environmentObject(app)
             .environmentObject(app.toast)
             .environmentObject(app.router)

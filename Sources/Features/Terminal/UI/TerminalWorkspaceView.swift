@@ -6,12 +6,15 @@ struct TerminalWorkspaceView: View {
     @EnvironmentObject private var terminal: TerminalStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var showMoreKeys = false
+    @State private var extraKeysCollapsed = false
     @State private var showSearch = false
     @State private var monitorCollapsed = false
     @State private var showSftpSheet = false
     @State private var showOpsSheet = false
+    @State private var opsInitialTab: OpsTab = .ports
     @State private var showTunnelsSheet = false
     @State private var quickDrawerTab: Int?
     @State private var keyboardFocused = false
@@ -48,10 +51,12 @@ struct TerminalWorkspaceView: View {
                             session: session,
                             ctrl: ctrl,
                             showMoreKeys: $showMoreKeys,
+                            extraKeysCollapsed: $extraKeysCollapsed,
                             showSearch: $showSearch,
                             monitorCollapsed: $monitorCollapsed,
                             showSftpSheet: $showSftpSheet,
                             showOpsSheet: $showOpsSheet,
+                            opsInitialTab: $opsInitialTab,
                             showTunnelsSheet: $showTunnelsSheet,
                             quickDrawerTab: $quickDrawerTab,
                             keyboardFocused: $keyboardFocused,
@@ -69,23 +74,29 @@ struct TerminalWorkspaceView: View {
                         )
                     }
                 }
-                .sheet(isPresented: $showSftpSheet) {
+                .sheet(isPresented: $showSftpSheet, onDismiss: restoreHardwareFocusIfNeeded) {
                     let sftpStart = settingsStore.settings.sftpFollowTerminal
                         ? terminal.currentRemoteDir(for: session.sessionId)
                         : session.homeDir
                     SftpSheetView(session: session, initialPath: sftpStart)
                         .injectStores(app)
+                        .agAdaptiveSheet(wide: true)
                 }
-                .sheet(isPresented: $showOpsSheet) {
-                    OpsDrawerSheet(session: session)
+                .sheet(isPresented: $showOpsSheet, onDismiss: {
+                    opsInitialTab = .ports
+                    restoreHardwareFocusIfNeeded()
+                }) {
+                    OpsDrawerSheet(session: session, initialTab: opsInitialTab)
                         .injectStores(app)
                 }
-                .sheet(isPresented: $showTunnelsSheet) {
+                .sheet(isPresented: $showTunnelsSheet, onDismiss: restoreHardwareFocusIfNeeded) {
                     TunnelsView(initialServerId: session.serverId, presentedAsSheet: true)
                         .injectStores(app)
+                        .agAdaptiveSheet(wide: true)
                 }
                 .sheet(
-                    isPresented: Binding(get: { quickDrawerTab != nil }, set: { if !$0 { quickDrawerTab = nil } })
+                    isPresented: Binding(get: { quickDrawerTab != nil }, set: { if !$0 { quickDrawerTab = nil } }),
+                    onDismiss: restoreHardwareFocusIfNeeded
                 ) {
                     TerminalQuickDrawerSheet(
                         sessionId: session.sessionId,
@@ -98,6 +109,7 @@ struct TerminalWorkspaceView: View {
                         }
                     }
                     .injectStores(app)
+                    .agAdaptiveSheet(wide: true)
                 }
                 .onChange(of: session.sftpReady) { _ in
                     consumePendingAutoOpenSftpIfReady(for: session)
@@ -130,6 +142,12 @@ struct TerminalWorkspaceView: View {
         }
     }
 
+    private func restoreHardwareFocusIfNeeded() {
+        if AgDevice.isPad && horizontalSizeClass == .regular {
+            keyboardFocused = true
+        }
+    }
+
     private func toolsRunRawCommand(sessionId: String, command: String) {
         Task { await app.tools.runAdHocCommand(command, sessionId: sessionId, execute: true) }
     }
@@ -144,14 +162,17 @@ private struct ActiveTerminalSessionContainer: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var tunnelsStore: TunnelsStore
     @EnvironmentObject private var toast: ToastCenter
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     let session: SessionInfo
     @ObservedObject var ctrl: TerminalSessionController
 
     @Binding var showMoreKeys: Bool
+    @Binding var extraKeysCollapsed: Bool
     @Binding var showSearch: Bool
     @Binding var monitorCollapsed: Bool
     @Binding var showSftpSheet: Bool
     @Binding var showOpsSheet: Bool
+    @Binding var opsInitialTab: OpsTab
     @Binding var showTunnelsSheet: Bool
     @Binding var quickDrawerTab: Int?
     @Binding var keyboardFocused: Bool
@@ -217,7 +238,7 @@ private struct ActiveTerminalSessionContainer: View {
                     }
                 },
                 onOpenSftp: { openConnectedSheet { showSftpSheet = true } },
-                onOpenOps: { openConnectedSheet { showOpsSheet = true } },
+                onOpenOps: { opsInitialTab = .ports; openConnectedSheet { showOpsSheet = true } },
                 onOpenTunnels: { keyboardFocused = false; AgKeyboard.dismiss(); showTunnelsSheet = true },
                 onOpenQuickDrawer: { keyboardFocused = false; AgKeyboard.dismiss(); quickDrawerTab = $0 },
                 onPaste: performClipboardPaste,
@@ -285,12 +306,6 @@ private struct ActiveTerminalSessionContainer: View {
             Divider().overlay(AgPalette.border)
 
             ZStack(alignment: .topLeading) {
-                if settingsStore.activeSkin.isGlass {
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .allowsHitTesting(false)
-                }
-
                 TerminalRenderRepresentable(
                     controller: ctrl,
                     fontSize: liveFontSize,
@@ -313,9 +328,76 @@ private struct ActiveTerminalSessionContainer: View {
                     onCopySelection: copyActiveSelection,
                     onRequestPaste: performClipboardPaste,
                     onToggleSearch: { showSearch.toggle(); if !showSearch { ctrl.updateSearchQuery("") } },
-                    onAcceptTopCompletion: { acceptCompletionIfVisible() }
+                    onAcceptTopCompletion: { acceptCompletionIfVisible() },
+                    onSelectTabIndexShortcut: { idx in
+                        guard idx >= 0, idx < terminal.sessions.count else { return }
+                        terminal.selectSession(terminal.sessions[idx].sessionId)
+                    },
+                    onCloseTabShortcut: {
+                        Task { await terminal.disconnect(sessionId: session.sessionId) }
+                    },
+                    onZoomFontShortcut: { delta in
+                        let next: CGFloat
+                        if delta == 0 {
+                            next = 14
+                        } else {
+                            next = min(26, max(10, liveFontSize + CGFloat(delta)))
+                        }
+                        liveFontSize = next
+                        var updated = settingsStore.settings
+                        updated.terminalFontSize = Int(round(next))
+                        Task { await settingsStore.updateSettings(updated) }
+                    },
+                    onOpenOpsShortcut: {
+                        opsInitialTab = .ports
+                        openConnectedSheet { showOpsSheet = true }
+                    },
+                    onOpenSftpShortcut: {
+                        openConnectedSheet { showSftpSheet = true }
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let summary = terminal.dockerUpdatesBySession[session.sessionId] {
+                    DockerUpdatePopupView(
+                        summary: summary,
+                        updatingImage: terminal.dockerUpdatingImageBySession[session.sessionId],
+                        onUpdateDirect: { item in
+                            Task {
+                                await terminal.updateDockerImage(
+                                    sessionId: session.sessionId,
+                                    image: item.image,
+                                    mode: "direct",
+                                    composeDir: item.composeDir
+                                )
+                            }
+                        },
+                        onUpdateProxy: { item in
+                            Task {
+                                await terminal.updateDockerImage(
+                                    sessionId: session.sessionId,
+                                    image: item.image,
+                                    mode: "proxy",
+                                    composeDir: item.composeDir
+                                )
+                            }
+                        },
+                        onOpenContainers: {
+                            opsInitialTab = .containers
+                            openConnectedSheet { showOpsSheet = true }
+                        },
+                        onDismiss: {
+                            terminal.dismissDockerUpdate(sessionId: session.sessionId)
+                        }
+                    )
+                    .padding(10)
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: horizontalSizeClass == .regular ? .topTrailing : .top
+                    )
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(20)
+                }
 
                 if let sample = ctrl.velocityBadge {
                     TouchVelocityBadgeView(zoneLabel: sample.zoneLabel, gain: sample.gain)
@@ -373,6 +455,12 @@ private struct ActiveTerminalSessionContainer: View {
             }
 
             ExtraKeysBarView(
+                collapsed: extraKeysCollapsed,
+                onToggleCollapse: {
+                    withAnimation(.easeInOut(duration: 0.16)) {
+                        extraKeysCollapsed.toggle()
+                    }
+                },
                 onSendArrow: { sendExtraArrow($0) },
                 onSendKey: { key in
                     ctrl.selection = nil

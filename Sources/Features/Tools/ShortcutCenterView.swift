@@ -18,6 +18,11 @@ struct ShortcutCenterView: View {
     @EnvironmentObject private var terminal: TerminalStore
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var toast: ToastCenter
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var twoColumnGrid: [GridItem] {
+        [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    }
     @State private var selectedTab: ShortcutCenterTab = .shortcuts
     @State private var searchText = ""
     @State private var showTunnelsSheet = false
@@ -106,6 +111,7 @@ struct ShortcutCenterView: View {
         .sheet(isPresented: $showTunnelsSheet) {
             TunnelsView(presentedAsSheet: true)
                 .injectStores(app)
+                .agAdaptiveSheet(wide: true)
         }
         .sheet(isPresented: $showBatchSheet) {
             BatchExecSheet()
@@ -113,14 +119,16 @@ struct ShortcutCenterView: View {
         }
         .sheet(isPresented: $showShortcutEditor) {
             ShortcutEditorSheet(initial: editingShortcut ?? CommandShortcut()) { await tools.saveShortcut($0) }
+                .agCompactDetents([.medium, .large])
         }
         .sheet(isPresented: $showTemplateEditor) {
             TemplateEditorSheet(initial: editingTemplate ?? BuiltinTemplate()) { await tools.saveTemplate($0) }
+                .agCompactDetents([.medium, .large])
         }
         .sheet(item: $pendingRun) { req in
             CommandRunConfirmSheet(request: req) { runRawCommand($0) }
                 .injectStores(app)
-                .presentationDetents([.medium, .large])
+                .agCompactDetents([.medium, .large])
         }
         .alert(
             "删除快捷命令",
@@ -194,11 +202,21 @@ struct ShortcutCenterView: View {
 
     private func listScroll<Item: Identifiable, RowView: View>(items: [Item], @ViewBuilder row: @escaping (Item) -> RowView) -> some View {
         ScrollView {
-            LazyVStack(spacing: 9) {
-                ForEach(items) { row($0) }
+            AgReadableContainer(maxWidth: 960) {
+                Group {
+                    if horizontalSizeClass == .regular {
+                        LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+                            ForEach(items) { row($0) }
+                        }
+                    } else {
+                        LazyVStack(spacing: 9) {
+                            ForEach(items) { row($0) }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 24)
         }
     }
 

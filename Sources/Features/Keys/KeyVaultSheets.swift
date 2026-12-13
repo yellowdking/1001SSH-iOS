@@ -210,7 +210,15 @@ struct KeyDeploySheet: View {
                                 keyboard: .numberPad
                             )
                         }
-
+                    }
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                if !hosts.servers.isEmpty {
+                    VStack(spacing: 0) {
+                        Divider().overlay(AgPalette.border)
                         AgPrimaryButton(title: "部署", isLoading: isDeploying) {
                             guard canDeploy, !isDeploying else { return }
                             AgKeyboard.dismiss()
@@ -228,11 +236,11 @@ struct KeyDeploySheet: View {
                         }
                         .disabled(!canDeploy)
                         .opacity(!canDeploy && !isDeploying ? 0.45 : 1.0)
+                        .padding(16)
                     }
+                    .background(AgPalette.bg.opacity(0.96))
                 }
-                .padding(16)
             }
-            .scrollDismissesKeyboard(.interactively)
             .background(AgPalette.bg.ignoresSafeArea())
             .navigationTitle("部署密钥")
             .navigationBarTitleDisplayMode(.inline)
@@ -242,6 +250,129 @@ struct KeyDeploySheet: View {
                 }
             }
         }
+        .agCompactDetents([.medium, .large])
+    }
+}
+
+struct UnlockKeySheet: View {
+    @EnvironmentObject private var keys: KeysStore
+    @EnvironmentObject private var hosts: HostsStore
+    let key: SSHKeyMeta
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectedIds: Set<String> = []
+    @State private var password: String = ""
+    @State private var isUnlocking = false
+    @State private var results: [KeyDeployResult] = []
+
+    private var boundServers: [ServerView] {
+        hosts.servers.filter { $0.sshKeyId == key.id }
+    }
+
+    private var canSubmit: Bool {
+        !selectedIds.isEmpty && !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    if !results.isEmpty {
+                        VStack(spacing: 6) {
+                            ForEach(results) { res in
+                                let label = res.serverName.isEmpty ? res.serverId : res.serverName
+                                let msg = res.message.isEmpty ? (res.ok ? "已恢复密码" : "失败") : res.message
+                                AgBanner(text: "\(label): \(msg)", color: res.ok ? AgPalette.green : AgPalette.red)
+                            }
+                        }
+                    }
+
+                    if boundServers.isEmpty {
+                        AgEmptyState(icon: "server.rack", title: "暂无绑定主机")
+                    } else {
+                        VStack(spacing: 8) {
+                            ForEach(boundServers) { srv in
+                                let checked = selectedIds.contains(srv.id)
+                                Button {
+                                    guard !isUnlocking else { return }
+                                    if checked { selectedIds.remove(srv.id) } else { selectedIds.insert(srv.id) }
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                                            .font(.system(size: 18))
+                                            .foregroundColor(checked ? AgPalette.cyan : AgPalette.textMuted)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(srv.name.isEmpty ? srv.host : srv.name)
+                                                .font(.system(size: 14.5, weight: .medium))
+                                                .foregroundColor(AgPalette.textPrimary)
+                                            Text("\(srv.username)@\(srv.host):\(srv.port)")
+                                                .font(AgFont.mono(11.5))
+                                                .foregroundColor(AgPalette.textMuted)
+                                        }
+                                        Spacer()
+                                    }
+                                    .padding(11)
+                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(AgPalette.card))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(checked ? AgPalette.cyan.opacity(0.6) : AgPalette.border, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        AgTextField(
+                            label: "新密码",
+                            placeholder: "输入新的 SSH 登录密码",
+                            text: $password,
+                            monospaced: true,
+                            isSecure: false,
+                            keyboard: .asciiCapable
+                        )
+                    }
+                }
+                .padding(16)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom) {
+                if !boundServers.isEmpty {
+                    VStack(spacing: 0) {
+                        Divider().overlay(AgPalette.border)
+                        AgPrimaryButton(title: "恢复密码登录", isLoading: isUnlocking) {
+                            guard canSubmit, !isUnlocking else { return }
+                            AgKeyboard.dismiss()
+                            isUnlocking = true
+                            let targetPass = password
+                            Task {
+                                results = await keys.unlockSSHKeyToPassword(
+                                    keyId: key.id,
+                                    serverIds: Array(selectedIds),
+                                    password: targetPass
+                                )
+                                isUnlocking = false
+                            }
+                        }
+                        .disabled(!canSubmit)
+                        .opacity(!canSubmit && !isUnlocking ? 0.45 : 1.0)
+                        .padding(16)
+                    }
+                    .background(AgPalette.bg.opacity(0.96))
+                }
+            }
+            .background(AgPalette.bg.ignoresSafeArea())
+            .navigationTitle("解除绑定")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("关闭") { dismiss() }.disabled(isUnlocking)
+                }
+            }
+            .onAppear {
+                selectedIds = Set(boundServers.map(\.id))
+            }
+        }
+        .agCompactDetents([.medium, .large])
     }
 }
 

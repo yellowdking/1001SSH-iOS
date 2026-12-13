@@ -5,11 +5,17 @@ struct KeyVaultView: View {
     @EnvironmentObject private var app: AppCoordinator
     @EnvironmentObject private var keys: KeysStore
     @EnvironmentObject private var toast: ToastCenter
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var showGenerateSheet = false
     @State private var showImportSheet = false
     @State private var renamingKey: SSHKeyMeta?
     @State private var deployingKey: SSHKeyMeta?
+    @State private var unlockingKey: SSHKeyMeta?
     @State private var deletingKey: SSHKeyMeta?
+
+    private var twoColumnGrid: [GridItem] {
+        [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    }
 
     var body: some View {
         Group {
@@ -22,21 +28,20 @@ struct KeyVaultView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(keys.sshKeys) { key in
-                            KeyMetaCard(
-                                key: key,
-                                onRename: { renamingKey = key },
-                                onCopyPublic: {
-                                    UIPasteboard.general.string = key.publicKey
-                                    toast.show("已复制公钥")
-                                },
-                                onDeploy: { deployingKey = key },
-                                onDelete: { deletingKey = key }
-                            )
+                    AgReadableContainer(maxWidth: 960) {
+                        Group {
+                            if horizontalSizeClass == .regular {
+                                LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+                                    keyCards
+                                }
+                            } else {
+                                LazyVStack(spacing: 10) {
+                                    keyCards
+                                }
+                            }
                         }
+                        .padding(14)
                     }
-                    .padding(14)
                 }
             }
         }
@@ -53,16 +58,19 @@ struct KeyVaultView: View {
             }
         }
         .sheet(isPresented: $showGenerateSheet) {
-            KeyGenerateSheet().injectStores(app)
+            KeyGenerateSheet().injectStores(app).agAdaptiveSheet(wide: false)
         }
         .sheet(isPresented: $showImportSheet) {
-            KeyImportSheet().injectStores(app)
+            KeyImportSheet().injectStores(app).agAdaptiveSheet(wide: true)
         }
         .sheet(item: $renamingKey) { key in
-            KeyRenameSheet(key: key).injectStores(app)
+            KeyRenameSheet(key: key).injectStores(app).agAdaptiveSheet(wide: false)
         }
         .sheet(item: $deployingKey) { key in
-            KeyDeploySheet(key: key).injectStores(app)
+            KeyDeploySheet(key: key).injectStores(app).agAdaptiveSheet(wide: true)
+        }
+        .sheet(item: $unlockingKey) { key in
+            UnlockKeySheet(key: key).injectStores(app).agAdaptiveSheet(wide: true)
         }
         .alert(
             "删除密钥",
@@ -82,6 +90,23 @@ struct KeyVaultView: View {
             Text("确定删除密钥「\(target.name)」？")
         }
     }
+
+    @ViewBuilder
+    private var keyCards: some View {
+        ForEach(keys.sshKeys) { key in
+            KeyMetaCard(
+                key: key,
+                onRename: { renamingKey = key },
+                onCopyPublic: {
+                    UIPasteboard.general.string = key.publicKey
+                    toast.show("已复制公钥")
+                },
+                onDeploy: { deployingKey = key },
+                onUnlock: { unlockingKey = key },
+                onDelete: { deletingKey = key }
+            )
+        }
+    }
 }
 
 private struct KeyMetaCard: View {
@@ -89,7 +114,10 @@ private struct KeyMetaCard: View {
     let onRename: () -> Void
     let onCopyPublic: () -> Void
     let onDeploy: () -> Void
+    let onUnlock: () -> Void
     let onDelete: () -> Void
+
+    private var isBound: Bool { key.usageCount > 0 }
 
     var body: some View {
         AgCard {
@@ -103,16 +131,20 @@ private struct KeyMetaCard: View {
                     if !key.keyType.isEmpty {
                         AgBadge(text: key.keyType.uppercased(), color: AgPalette.indigo)
                     }
+                    if isBound {
+                        AgBadge(text: "已绑定 \(key.usageCount) 台", color: AgPalette.amber)
+                    }
 
                     Spacer()
 
                     Button(action: onRename) {
                         Image(systemName: "pencil")
                             .font(.system(size: 14))
-                            .foregroundColor(AgPalette.textSecondary)
+                            .foregroundColor(isBound ? AgPalette.textMuted : AgPalette.textSecondary)
                             .frame(width: 30, height: 30)
                     }
                     .buttonStyle(.plain)
+                    .disabled(isBound)
 
                     Button(action: onCopyPublic) {
                         Image(systemName: "doc.on.doc")
@@ -130,6 +162,17 @@ private struct KeyMetaCard: View {
                     }
                     .buttonStyle(.plain)
 
+                    if isBound {
+                        Button(action: onUnlock) {
+                            Image(systemName: "lock.open")
+                                .font(.system(size: 14))
+                                .foregroundColor(AgPalette.amber)
+                                .frame(width: 30, height: 30)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("解除绑定")
+                    }
+
                     Button(action: onDelete) {
                         Image(systemName: "trash")
                             .font(.system(size: 14))
@@ -137,13 +180,6 @@ private struct KeyMetaCard: View {
                             .frame(width: 30, height: 30)
                     }
                     .buttonStyle(.plain)
-                }
-
-                if !key.fingerprint.isEmpty {
-                    Text(key.fingerprint)
-                        .font(AgFont.mono(11.5))
-                        .foregroundColor(AgPalette.textMuted)
-                        .lineLimit(1)
                 }
 
                 if !key.comment.isEmpty {
@@ -203,7 +239,7 @@ struct KeyRenameSheet: View {
                 }
             }
         }
-        .presentationDetents([.height(250), .medium])
+        .agCompactDetents([.height(250), .medium])
     }
 }
 
@@ -260,6 +296,6 @@ struct KeyGenerateSheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .agCompactDetents([.medium, .large])
     }
 }

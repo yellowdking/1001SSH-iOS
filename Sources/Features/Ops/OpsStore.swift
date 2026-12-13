@@ -24,9 +24,16 @@ private struct OpsDockerLogsPayload: Codable, Sendable {
     let tail: Int
 }
 
-private struct OpsDockerProxyPullPayload: Codable, Sendable {
+private struct OpsDockerPullPayload: Codable, Sendable {
     let sessionId: String
     let image: String
+}
+
+private struct OpsComposeRunPayload: Codable, Sendable {
+    let sessionId: String
+    let dir: String
+    let mode: String
+    let images: [String]
 }
 
 private struct SetipInspectPayload: Codable, Sendable {
@@ -57,6 +64,13 @@ final class OpsStore: ObservableObject {
     @Published var lastErrorBySession: [String: String] = [:]
     @Published var proxyPullingKeys: Set<String> = []
     @Published var proxyPullProgressBySession: [String: ComposeUpdateProgressEvent] = [:]
+    @Published var dockerUpdatesBySession: [String: DockerUpdateSummary] = [:]
+    @Published var checkingDockerUpdatesSessions: Set<String> = []
+    @Published var dockerPostUpdateWarningBySession: [String: String] = [:]
+
+    private var lastPullDoneMessageBySession: [String: String] = [:]
+    private var lastPullWarningsBySession: [String: [String]] = [:]
+    private var opsCompletedNoWarnSessions: Set<String> = []
 
     @Published var setipCacheStatus: SetipListCacheStatus = SetipListCacheStatus()
     @Published var setipInspectBySession: [String: SetipInspectResult] = [:]
@@ -68,11 +82,11 @@ final class OpsStore: ObservableObject {
     @Published var togglingSetipPauseSessions: Set<String> = []
     @Published var proxyDownloadProgressBySession: [String: ProxyDownloadProgressEvent] = [:]
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
         self.core = core
         self.lock = lock
         self.toast = toast
@@ -93,6 +107,12 @@ final class OpsStore: ObservableObject {
         lastErrorBySession.removeAll()
         proxyPullingKeys.removeAll()
         proxyPullProgressBySession.removeAll()
+        dockerUpdatesBySession.removeAll()
+        checkingDockerUpdatesSessions.removeAll()
+        dockerPostUpdateWarningBySession.removeAll()
+        lastPullDoneMessageBySession.removeAll()
+        lastPullWarningsBySession.removeAll()
+        opsCompletedNoWarnSessions.removeAll()
         setipCacheStatus = SetipListCacheStatus()
         setipInspectBySession.removeAll()
         setipConfigByServer.removeAll()
@@ -109,6 +129,12 @@ final class OpsStore: ObservableObject {
         loadingSessions = loadingSessions.filter { activeSessionIds.contains($0) }
         lastErrorBySession = lastErrorBySession.filter { activeSessionIds.contains($0.key) }
         proxyPullProgressBySession = proxyPullProgressBySession.filter { activeSessionIds.contains($0.key) }
+        dockerUpdatesBySession = dockerUpdatesBySession.filter { activeSessionIds.contains($0.key) }
+        checkingDockerUpdatesSessions = checkingDockerUpdatesSessions.intersection(activeSessionIds)
+        dockerPostUpdateWarningBySession = dockerPostUpdateWarningBySession.filter { activeSessionIds.contains($0.key) }
+        lastPullDoneMessageBySession = lastPullDoneMessageBySession.filter { activeSessionIds.contains($0.key) }
+        lastPullWarningsBySession = lastPullWarningsBySession.filter { activeSessionIds.contains($0.key) }
+        opsCompletedNoWarnSessions = opsCompletedNoWarnSessions.intersection(activeSessionIds)
         setipInspectBySession = setipInspectBySession.filter { activeSessionIds.contains($0.key) }
         setipLoadingSessions = setipLoadingSessions.filter { activeSessionIds.contains($0) }
         pushingSetipSessions = pushingSetipSessions.filter { activeSessionIds.contains($0) }
@@ -117,11 +143,70 @@ final class OpsStore: ObservableObject {
         proxyDownloadProgressBySession = proxyDownloadProgressBySession.filter { activeSessionIds.contains($0.key) }
     }
 
+    func handleDockerUpdateSummary(_ summary: DockerUpdateSummary) {
+        let sid = summary.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty else { return }
+        dockerUpdatesBySession[sid] = summary
+    }
+
+    func dismissDockerWarning(sessionId: String) {
+        let sid = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty else { return }
+        opsCompletedNoWarnSessions.remove(sid)
+        dockerPostUpdateWarningBySession.removeValue(forKey: sid)
+    }
+
+    private func mergePostUpdateWarning(existing: String?, incoming: String) -> String {
+        let clean = incoming.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return existing ?? "" }
+        let prev = (existing ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prev.isEmpty else { return clean }
+        let parts = prev.components(separatedBy: "；")
+        if parts.contains(clean) { return prev }
+        return "\(prev)；\(clean)"
+    }
+
+    func isPullBusy(for sessionId: String) -> Bool {
+        proxyPullProgressBySession[sessionId] != nil ||
+            proxyPullingKeys.contains { $0.hasPrefix("\(sessionId)|") || $0.hasPrefix("\(sessionId):") || $0 == sessionId }
+    }
+
     func handleComposeUpdateProgress(_ prog: ComposeUpdateProgressEvent) {
         let sid = prog.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sid.isEmpty else { return }
+        let hasWarning = prog.done &&
+            prog.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !prog.warning.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let busy = isPullBusy(for: sid)
+        guard hasWarning || prog.dir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || busy else {
+            return
+        }
         if prog.done {
             proxyPullProgressBySession.removeValue(forKey: sid)
+            if prog.error.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let cleanMsg = prog.message.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanMsg.isEmpty, busy {
+                    lastPullDoneMessageBySession[sid] = cleanMsg
+                }
+                let warn = prog.warning.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !warn.isEmpty {
+                    if busy {
+                        var list = lastPullWarningsBySession[sid] ?? []
+                        if !list.contains(warn) {
+                            list.append(warn)
+                        }
+                        lastPullWarningsBySession[sid] = list
+                    } else {
+                        dockerPostUpdateWarningBySession[sid] = mergePostUpdateWarning(
+                            existing: dockerPostUpdateWarningBySession[sid],
+                            incoming: warn
+                        )
+                        if opsCompletedNoWarnSessions.remove(sid) != nil {
+                            toast.showWarning(warn)
+                        }
+                    }
+                }
+            }
         } else {
             proxyPullProgressBySession[sid] = prog
         }
@@ -222,29 +307,220 @@ final class OpsStore: ObservableObject {
         }
     }
 
+    func checkDockerUpdates(sessionId: String, force: Bool = false) async {
+        let sid = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let epoch = lock.loadEpoch
+        guard !sid.isEmpty, !lock.isLocked else { return }
+        if !force, checkingDockerUpdatesSessions.contains(sid) { return }
+        checkingDockerUpdatesSessions.insert(sid)
+        defer { checkingDockerUpdatesSessions.remove(sid) }
+        do {
+            let summary = try await core.checkDockerUpdates(sessionId: sid)
+            guard !lock.isLocked, lock.loadEpoch == epoch else { return }
+            dockerUpdatesBySession[sid] = summary
+        } catch {
+            if force {
+                toast.show(error.localizedDescription, isError: true)
+            }
+        }
+    }
+
     @discardableResult
-    func proxyPullImage(sessionId: String, image: String, key: String? = nil) async -> Bool {
+    func proxyPullImage(
+        sessionId: String,
+        image: String,
+        composeDir: String = "",
+        key: String? = nil
+    ) async -> Bool {
+        await pullImage(mode: "proxy", sessionId: sessionId, image: image, composeDir: composeDir, key: key)
+    }
+
+    @discardableResult
+    func directPullImage(
+        sessionId: String,
+        image: String,
+        composeDir: String = "",
+        key: String? = nil
+    ) async -> Bool {
+        await pullImage(mode: "direct", sessionId: sessionId, image: image, composeDir: composeDir, key: key)
+    }
+
+    @discardableResult
+    private func pullImage(
+        mode: String,
+        sessionId: String,
+        image: String,
+        composeDir: String = "",
+        key: String? = nil
+    ) async -> Bool {
         let cleanImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !cleanImage.isEmpty else {
+        let cleanDir = composeDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sessionId.isEmpty, (!cleanImage.isEmpty || !cleanDir.isEmpty) else {
             toast.show("请输入镜像名称", isError: true)
             return false
         }
-        let pullKey = key ?? "\(sessionId)|\(cleanImage)"
-        guard !proxyPullingKeys.contains(pullKey) else { return false }
+        let pullKey = key ?? "\(sessionId)|\(cleanDir.isEmpty ? cleanImage : cleanDir)"
+        guard !isPullBusy(for: sessionId) else { return false }
+
+        let isDirect = mode == "direct"
+        let epoch = lock.loadEpoch
         proxyPullingKeys.insert(pullKey)
+        lastPullDoneMessageBySession.removeValue(forKey: sessionId)
+        lastPullWarningsBySession.removeValue(forKey: sessionId)
+        opsCompletedNoWarnSessions.remove(sessionId)
+        dockerPostUpdateWarningBySession.removeValue(forKey: sessionId)
+        proxyPullProgressBySession[sessionId] = ComposeUpdateProgressEvent(
+            sessionId: sessionId,
+            dir: cleanDir,
+            mode: isDirect ? "direct" : "proxy",
+            stage: "prepare",
+            percent: 0,
+            message: cleanDir.isEmpty
+                ? (isDirect ? "直接拉取镜像..." : "代理拉取镜像...")
+                : (isDirect ? "直接更新..." : "代理更新..."),
+            done: false
+        )
+
         defer {
             proxyPullingKeys.remove(pullKey)
             proxyPullProgressBySession.removeValue(forKey: sessionId)
         }
+
         do {
-            let _: Bool = try await core.call(
-                "dockerProxyPullImage",
-                OpsDockerProxyPullPayload(sessionId: sessionId, image: cleanImage)
-            )
-            toast.show("镜像已导入")
+            if !cleanDir.isEmpty {
+                let _: Bool = try await core.call(
+                    "composeRunUpdate",
+                    OpsComposeRunPayload(
+                        sessionId: sessionId,
+                        dir: cleanDir,
+                        mode: isDirect ? "direct" : "proxy",
+                        images: []
+                    )
+                )
+            } else {
+                let method = isDirect ? "dockerDirectPullImage" : "dockerProxyPullImage"
+                let _: Bool = try await core.call(
+                    method,
+                    OpsDockerPullPayload(sessionId: sessionId, image: cleanImage)
+                )
+            }
+            guard !lock.isLocked, lock.loadEpoch == epoch else { return false }
+
+            let warnList = lastPullWarningsBySession.removeValue(forKey: sessionId) ?? []
+            let warnText = warnList.joined(separator: "；")
+            if !warnText.isEmpty {
+                dockerPostUpdateWarningBySession[sessionId] = mergePostUpdateWarning(
+                    existing: dockerPostUpdateWarningBySession[sessionId],
+                    incoming: warnText
+                )
+                toast.showWarning(warnText)
+            } else {
+                opsCompletedNoWarnSessions.insert(sessionId)
+                let fallback = cleanDir.isEmpty ? "镜像已更新" : "更新完成"
+                let doneMsg = lastPullDoneMessageBySession.removeValue(forKey: sessionId)
+                let msg = (doneMsg?.isEmpty == false) ? doneMsg! : fallback
+                toast.show(msg)
+            }
+            lastPullDoneMessageBySession.removeValue(forKey: sessionId)
             await inspect(sessionId: sessionId, section: "docker")
+            await checkDockerUpdates(sessionId: sessionId, force: false)
             return true
         } catch {
+            lastPullDoneMessageBySession.removeValue(forKey: sessionId)
+            lastPullWarningsBySession.removeValue(forKey: sessionId)
+            toast.show(error.localizedDescription, isError: true)
+            return false
+        }
+    }
+
+    @discardableResult
+    func updateAllDockerImages(sessionId: String, mode: String = "proxy") async -> Bool {
+        let sid = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty, !isPullBusy(for: sid) else { return false }
+        guard let summary = dockerUpdatesBySession[sid] else { return false }
+
+        let outdated = summary.items.filter { $0.hasUpdate || $0.localTagNewer }
+        var seenDirs = Set<String>()
+        var composeDirs: [String] = []
+        for item in outdated {
+            let d = item.composeDir.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !d.isEmpty, seenDirs.insert(d).inserted {
+                composeDirs.append(d)
+            }
+        }
+        var seenImages = Set<String>()
+        var standaloneImages: [String] = []
+        for item in outdated where item.composeDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let img = item.image.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !img.isEmpty, seenImages.insert(img).inserted {
+                standaloneImages.append(img)
+            }
+        }
+
+        let totalTargets = composeDirs.count + standaloneImages.count
+        guard totalTargets > 0 else { return false }
+
+        let isDirect = mode == "direct"
+        let rpcMode = isDirect ? "direct" : "proxy"
+        let rpcMethod = isDirect ? "dockerDirectPullImage" : "dockerProxyPullImage"
+        let pullKey = "\(sid)|batch"
+        let epoch = lock.loadEpoch
+
+        proxyPullingKeys.insert(pullKey)
+        lastPullDoneMessageBySession.removeValue(forKey: sid)
+        lastPullWarningsBySession.removeValue(forKey: sid)
+        opsCompletedNoWarnSessions.remove(sid)
+        dockerPostUpdateWarningBySession.removeValue(forKey: sid)
+        proxyPullProgressBySession[sid] = ComposeUpdateProgressEvent(
+            sessionId: sid,
+            mode: rpcMode,
+            stage: "prepare",
+            percent: 0,
+            message: isDirect ? "直接批量更新中..." : "代理批量更新中...",
+            done: false
+        )
+
+        defer {
+            proxyPullingKeys.remove(pullKey)
+            proxyPullProgressBySession.removeValue(forKey: sid)
+        }
+
+        do {
+            for dir in composeDirs {
+                guard !lock.isLocked, lock.loadEpoch == epoch else { return false }
+                let _: Bool = try await core.call(
+                    "composeRunUpdate",
+                    OpsComposeRunPayload(sessionId: sid, dir: dir, mode: rpcMode, images: [])
+                )
+            }
+            for img in standaloneImages {
+                guard !lock.isLocked, lock.loadEpoch == epoch else { return false }
+                let _: Bool = try await core.call(
+                    rpcMethod,
+                    OpsDockerPullPayload(sessionId: sid, image: img)
+                )
+            }
+            guard !lock.isLocked, lock.loadEpoch == epoch else { return false }
+            lastPullDoneMessageBySession.removeValue(forKey: sid)
+            let warnList = lastPullWarningsBySession.removeValue(forKey: sid) ?? []
+            let warnText = warnList.joined(separator: "；")
+            if !warnText.isEmpty {
+                dockerPostUpdateWarningBySession[sid] = mergePostUpdateWarning(
+                    existing: dockerPostUpdateWarningBySession[sid],
+                    incoming: warnText
+                )
+                toast.showWarning(warnText)
+            } else {
+                opsCompletedNoWarnSessions.insert(sid)
+                let doneMsg = (!composeDirs.isEmpty && standaloneImages.isEmpty) ? "更新完成" : "已更新 \(totalTargets) 项"
+                toast.show(doneMsg)
+            }
+            await inspect(sessionId: sid, section: "docker")
+            await checkDockerUpdates(sessionId: sid, force: false)
+            return true
+        } catch {
+            lastPullDoneMessageBySession.removeValue(forKey: sid)
+            lastPullWarningsBySession.removeValue(forKey: sid)
             toast.show(error.localizedDescription, isError: true)
             return false
         }
@@ -316,9 +592,6 @@ final class OpsStore: ObservableObject {
         pushingSetipSessions.insert(sessionId)
         defer { pushingSetipSessions.remove(sessionId) }
         do {
-            if let refreshed: SetipListCacheStatus = try? await core.callEmpty("setipRefreshLists") {
-                setipCacheStatus = refreshed
-            }
             let updated: SetipServerConfig = try await core.call(
                 "setipPushLists",
                 SetipPushPayload(sessionId: sessionId, serverId: serverId)
@@ -326,7 +599,7 @@ final class OpsStore: ObservableObject {
             if !updated.serverId.isEmpty {
                 setipConfigByServer[updated.serverId] = updated
             }
-            toast.show("已更新并推送")
+            toast.show("已推送列表")
             await loadSetipState(sessionId: sessionId, serverId: serverId)
             return true
         } catch {

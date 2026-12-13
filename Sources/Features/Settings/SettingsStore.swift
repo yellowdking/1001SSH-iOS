@@ -22,21 +22,20 @@ final class SettingsStore: ObservableObject {
     @Published var touchInertiaEnabled: Bool
     @Published var appVersion: String
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
     var onSettingsChanged: ((AppSettings) -> Void)?
 
     private let defaults: UserDefaults
-    private let kTouchMode = "gssh.touchMode"
-    private let kTouchSensitivity = "gssh.touchSensitivity"
-    private let kTouchInertia = "gssh.touchInertiaEnabled"
-    private let kCachedSkin = "gssh.cachedSkin"
+    private let kTouchMode = "ssh1001.touchMode"
+    private let kTouchSensitivity = "ssh1001.touchSensitivity"
+    private let kTouchInertia = "ssh1001.touchInertiaEnabled"
     private var suppressSettingsCallback = false
-    static let fallbackVersion = "2.5.4"
-    static let buildNumber = 20504
+    static let fallbackVersion = "2.7.8"
+    static let buildNumber = 20708
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter, defaults: UserDefaults = .standard) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, defaults: UserDefaults = .standard) {
         self.core = core
         self.lock = lock
         self.toast = toast
@@ -46,7 +45,7 @@ final class SettingsStore: ObservableObject {
         self.touchInertiaEnabled = (defaults.object(forKey: kTouchInertia) as? Bool) ?? true
         let bundleVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         self.appVersion = (bundleVer?.isEmpty == false) ? bundleVer! : Self.fallbackVersion
-        let initialSkin = AgSkin.from(defaults.string(forKey: kCachedSkin))
+        let initialSkin = AgSkin.jadeIce
         self.activeSkin = initialSkin
         AgPalette.applySkin(initialSkin)
     }
@@ -56,7 +55,6 @@ final class SettingsStore: ObservableObject {
         if activeSkin != resolved {
             activeSkin = resolved
         }
-        defaults.set(resolved.rawValue, forKey: kCachedSkin)
         AgPalette.applySkin(resolved)
     }
 
@@ -89,7 +87,7 @@ final class SettingsStore: ObservableObject {
     func updateSettings(_ next: AppSettings) async {
         var clamped = next
         clamped.theme = AgSkin.from(clamped.theme).rawValue
-        clamped.terminalFontSize = max(10, min(22, clamped.terminalFontSize))
+        clamped.terminalFontSize = max(10, min(26, clamped.terminalFontSize))
         suppressSettingsCallback = true
         settings = clamped
         suppressSettingsCallback = false

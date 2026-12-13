@@ -2,13 +2,13 @@ import CryptoKit
 import Foundation
 import UIKit
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class SecurityAndModelsTests: XCTestCase {
 
-    func testGravityCoreInitAndVaultCRUD() async throws {
+    func testSsh1001CoreInitAndVaultCRUD() async throws {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-xctest-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-xctest-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -18,9 +18,9 @@ final class SecurityAndModelsTests: XCTestCase {
         }
 
         let deviceKeyHex = String(repeating: "a5", count: 32)
-        let initState = try await GravityCoreBridge.shared.initialize(
+        let initState = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-iPhone", appVersion: "2.5.4", deviceKeyHex: deviceKeyHex
+            deviceName: "XCTest-iPhone", appVersion: "2.7.8", deviceKeyHex: deviceKeyHex
         )
         XCTAssertFalse(initState.locked)
         XCTAssertFalse(initState.hasPassword)
@@ -30,37 +30,37 @@ final class SecurityAndModelsTests: XCTestCase {
             name: "Prod-HK", group: "香港", color: "#38BDF8", host: "10.20.30.40",
             port: 2222, username: "ubuntu", authType: .password, password: "S3cretServerPassword!"
         )
-        let savedServer: ServerView = try await GravityCoreBridge.shared.call("saveServer", saveReq)
+        let savedServer: ServerView = try await Ssh1001CoreBridge.shared.call("saveServer", saveReq)
         XCTAssertFalse(savedServer.id.isEmpty)
         XCTAssertEqual(savedServer.name, "Prod-HK")
         XCTAssertEqual(savedServer.port, 2222)
         XCTAssertTrue(savedServer.hasPassword)
 
-        let listedServers: [ServerView] = try await GravityCoreBridge.shared.callEmpty("listServers")
+        let listedServers: [ServerView] = try await Ssh1001CoreBridge.shared.callEmpty("listServers")
         XCTAssertTrue(listedServers.contains(where: { $0.id == savedServer.id && $0.host == "10.20.30.40" }))
 
         // 2. Settings persistence
         var customSettings = AppSettings()
         customSettings.terminalFontSize = 18
         customSettings.pasteGuardEnabled = false
-        let updatedSettings: AppSettings = try await GravityCoreBridge.shared.call("saveSettings", customSettings)
+        let updatedSettings: AppSettings = try await Ssh1001CoreBridge.shared.call("saveSettings", customSettings)
         XCTAssertEqual(updatedSettings.terminalFontSize, 18)
         XCTAssertFalse(updatedSettings.pasteGuardEnabled)
 
-        let fetchedSettings: AppSettings = try await GravityCoreBridge.shared.callEmpty("getSettings")
+        let fetchedSettings: AppSettings = try await Ssh1001CoreBridge.shared.callEmpty("getSettings")
         XCTAssertEqual(fetchedSettings.terminalFontSize, 18)
         XCTAssertFalse(fetchedSettings.pasteGuardEnabled)
 
-        // 3. Ed25519 Key generation & Sync Overview when linked against Go GravityCore
-        XCTAssertTrue(GravityCoreBridge.isNativeCoreLinked, "GravityCore static XCFramework must be linked")
-        if GravityCoreBridge.isNativeCoreLinked {
+        // 3. Ed25519 Key generation & Sync Overview when linked against Go Ssh1001Core
+        XCTAssertTrue(Ssh1001CoreBridge.isNativeCoreLinked, "Ssh1001Core static XCFramework must be linked")
+        if Ssh1001CoreBridge.isNativeCoreLinked {
             struct GenKeyReq: Codable, Sendable {
                 let name: String
                 let algorithm: String
                 let passphrase: String
                 let comment: String
             }
-            let generatedKey: SSHKeyMeta = try await GravityCoreBridge.shared.call(
+            let generatedKey: SSHKeyMeta = try await Ssh1001CoreBridge.shared.call(
                 "generateSSHKey",
                 GenKeyReq(name: "CI-Ed25519", algorithm: "ed25519", passphrase: "", comment: "xctest")
             )
@@ -68,13 +68,13 @@ final class SecurityAndModelsTests: XCTestCase {
             XCTAssertTrue(generatedKey.publicKey.hasPrefix("ssh-ed25519 "))
             XCTAssertTrue(generatedKey.fingerprint.hasPrefix("SHA256:"))
 
-            let syncOv: SyncOverview = try await GravityCoreBridge.shared.callEmpty("getSyncOverview")
+            let syncOv: SyncOverview = try await Ssh1001CoreBridge.shared.callEmpty("getSyncOverview")
             XCTAssertEqual(syncOv.relay.mode, "disabled")
             XCTAssertFalse(syncOv.relay.officialUnlocked)
             XCTAssertFalse(syncOv.localDeviceId.isEmpty)
 
             do {
-                let _: SyncRelayStatus = try await GravityCoreBridge.shared.call(
+                let _: SyncRelayStatus = try await Ssh1001CoreBridge.shared.call(
                     "unlockOfficialSyncRelay",
                     ["code": "wrong-code"]
                 )
@@ -83,53 +83,53 @@ final class SecurityAndModelsTests: XCTestCase {
                 XCTAssertEqual(error.localizedDescription, "口令错误")
             }
 
-            let unlockedRelay: SyncRelayStatus = try await GravityCoreBridge.shared.call(
+            let unlockedRelay: SyncRelayStatus = try await Ssh1001CoreBridge.shared.call(
                 "unlockOfficialSyncRelay",
                 ["code": "1001xxbox"]
             )
             XCTAssertEqual(unlockedRelay.mode, "default")
             XCTAssertTrue(unlockedRelay.officialUnlocked)
 
-            let _: Bool = try await GravityCoreBridge.shared.call("deleteSSHKey", ["id": generatedKey.id])
+            let _: Bool = try await Ssh1001CoreBridge.shared.call("deleteSSHKey", ["id": generatedKey.id])
         }
 
         // 4. Master Password set -> lock -> reject wrong password -> unlock -> remove password
-        let setPwOK: Bool = try await GravityCoreBridge.shared.call(
+        let setPwOK: Bool = try await Ssh1001CoreBridge.shared.call(
             "setVaultPassword",
             ["currentPassword": "", "newPassword": "Master#Password2026"]
         )
         XCTAssertTrue(setPwOK)
 
-        let afterSetState: VaultLockState = try await GravityCoreBridge.shared.callEmpty("getVaultLockState")
+        let afterSetState: VaultLockState = try await Ssh1001CoreBridge.shared.callEmpty("getVaultLockState")
         XCTAssertTrue(afterSetState.hasPassword)
         XCTAssertFalse(afterSetState.locked)
 
-        let lockOK: Bool = try await GravityCoreBridge.shared.callEmpty("lockVault")
+        let lockOK: Bool = try await Ssh1001CoreBridge.shared.callEmpty("lockVault")
         XCTAssertTrue(lockOK)
 
-        let lockedState: VaultLockState = try await GravityCoreBridge.shared.callEmpty("getVaultLockState")
+        let lockedState: VaultLockState = try await Ssh1001CoreBridge.shared.callEmpty("getVaultLockState")
         XCTAssertTrue(lockedState.locked)
 
         do {
-            let _: Bool = try await GravityCoreBridge.shared.call("unlockVault", ["password": "WrongPassword"])
+            let _: Bool = try await Ssh1001CoreBridge.shared.call("unlockVault", ["password": "WrongPassword"])
             XCTFail("Expected wrong master password to fail")
         } catch {
             // Expected failure on invalid password
         }
 
-        let unlockOK: Bool = try await GravityCoreBridge.shared.call("unlockVault", ["password": "Master#Password2026"])
+        let unlockOK: Bool = try await Ssh1001CoreBridge.shared.call("unlockVault", ["password": "Master#Password2026"])
         XCTAssertTrue(unlockOK)
 
-        let serversAfterUnlock: [ServerView] = try await GravityCoreBridge.shared.callEmpty("listServers")
+        let serversAfterUnlock: [ServerView] = try await Ssh1001CoreBridge.shared.callEmpty("listServers")
         XCTAssertTrue(serversAfterUnlock.contains(where: { $0.id == savedServer.id }))
 
-        let clearPwOK: Bool = try await GravityCoreBridge.shared.call(
+        let clearPwOK: Bool = try await Ssh1001CoreBridge.shared.call(
             "setVaultPassword",
             ["currentPassword": "Master#Password2026", "newPassword": ""]
         )
         XCTAssertTrue(clearPwOK)
 
-        let delOK: Bool = try await GravityCoreBridge.shared.call("deleteServer", ["id": savedServer.id])
+        let delOK: Bool = try await Ssh1001CoreBridge.shared.call("deleteServer", ["id": savedServer.id])
         XCTAssertTrue(delOK)
     }
 
@@ -325,15 +325,15 @@ final class SecurityAndModelsTests: XCTestCase {
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-store-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-store-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await GravityCoreBridge.shared.initialize(
+        let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-\(tag)", appVersion: "2.5.4",
+            deviceName: "XCTest-\(tag)", appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()

@@ -41,7 +41,7 @@ final class BroadcastRoutingBox: @unchecked Sendable {
         lock.unlock()
     }
 
-    func dispatch(fromSessionId: String, data: Data, core: GravityCoreBridge) {
+    func dispatch(fromSessionId: String, data: Data, core: Ssh1001CoreBridge) {
         guard !data.isEmpty else { return }
         lock.lock()
         let isBcast = enabled && connectedIds.count >= 2 && connectedIds.contains(fromSessionId)
@@ -90,8 +90,10 @@ final class TerminalStore: ObservableObject {
     @Published var systemUpdatingSessions: Set<String> = []
     @Published var proxyDownloadProgressBySession: [String: ProxyDownloadProgressEvent] = [:]
     @Published var proxyDownloadingSessions: Set<String> = []
+    @Published var dockerUpdatesBySession: [String: DockerUpdateSummary] = [:]
+    @Published var dockerUpdatingImageBySession: [String: String] = [:]
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     nonisolated let controllerRegistry = ControllerRegistry()
     nonisolated let broadcastBox = BroadcastRoutingBox()
     let lock: LockStore
@@ -105,9 +107,13 @@ final class TerminalStore: ObservableObject {
     private var completionTask: Task<Void, Never>?
     private var completionReqSeq: UInt64 = 0
     var resizeTasks: [String: Task<Void, Never>] = [:]
+    private var dockerAutoDismissTasks: [String: Task<Void, Never>] = [:]
+    private var lastDockerPullWarningBySession: [String: String] = [:]
+    private var terminalCompletedNoWarnSessions: Set<String> = []
+    private(set) var lastKnownTerminalGrid: (cols: Int, rows: Int)?
 
     init(
-        core: GravityCoreBridge = .shared,
+        core: Ssh1001CoreBridge = .shared,
         lock: LockStore, toast: ToastCenter, router: AppRouter,
         hosts: HostsStore, settings: SettingsStore,
         bgGuard: BackgroundSessionGuard = .shared
@@ -195,6 +201,12 @@ final class TerminalStore: ObservableObject {
         systemUpdatingSessions.removeAll()
         proxyDownloadProgressBySession.removeAll()
         proxyDownloadingSessions.removeAll()
+        dockerAutoDismissTasks.values.forEach { $0.cancel() }
+        dockerAutoDismissTasks.removeAll()
+        dockerUpdatesBySession.removeAll()
+        dockerUpdatingImageBySession.removeAll()
+        lastDockerPullWarningBySession.removeAll()
+        terminalCompletedNoWarnSessions.removeAll()
     }
 
     // MARK: - Core events
@@ -337,19 +349,125 @@ final class TerminalStore: ObservableObject {
         }
     }
 
+    private func mergeTerminalWarning(existing: String?, incoming: String) -> String {
+        let clean = incoming.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return existing ?? "" }
+        let prev = (existing ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !prev.isEmpty else { return clean }
+        let parts = prev.components(separatedBy: "；")
+        if parts.contains(clean) { return prev }
+        return "\(prev)；\(clean)"
+    }
+
+    func handleDockerUpdateSummary(_ summary: DockerUpdateSummary) {
+        let sid = summary.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty, summary.dockerAvailable, summary.totalChecked > 0 else { return }
+        dockerAutoDismissTasks.removeValue(forKey: sid)?.cancel()
+        dockerUpdatesBySession[sid] = summary
+        if summary.updatableCount == 0 {
+            let checkedAt = summary.checkedAt
+            dockerAutoDismissTasks[sid] = Task { @MainActor [weak self] in
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+                guard !Task.isCancelled, let self else { return }
+                self.dockerAutoDismissTasks.removeValue(forKey: sid)
+                if let current = self.dockerUpdatesBySession[sid],
+                   current.updatableCount == 0,
+                   current.checkedAt == checkedAt {
+                    self.dockerUpdatesBySession.removeValue(forKey: sid)
+                }
+            }
+        }
+    }
+
+    func dismissDockerUpdate(sessionId: String) {
+        let sid = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty else { return }
+        dockerAutoDismissTasks.removeValue(forKey: sid)?.cancel()
+        dockerUpdatesBySession.removeValue(forKey: sid)
+    }
+
     func handleComposeUpdateProgress(_ prog: ComposeUpdateProgressEvent) {
         let sid = prog.sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sid.isEmpty else { return }
         if prog.done {
             composeProgressBySession.removeValue(forKey: sid)
-            if !prog.error.isEmpty {
-                toast.show(prog.error, isError: true)
-            } else if !prog.dir.isEmpty {
+            let err = prog.error.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !err.isEmpty {
+                toast.show(err, isError: true)
+                return
+            }
+            let warn = prog.warning.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !warn.isEmpty {
+                if dockerUpdatingImageBySession[sid] != nil {
+                    lastDockerPullWarningBySession[sid] = mergeTerminalWarning(
+                        existing: lastDockerPullWarningBySession[sid],
+                        incoming: warn
+                    )
+                } else if terminalCompletedNoWarnSessions.remove(sid) != nil {
+                    toast.showWarning(warn)
+                } else if !prog.dir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    handleComposeUpdateCleared(sessionId: sid, dir: prog.dir)
+                    toast.showWarning(warn)
+                }
+            } else if !prog.dir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 handleComposeUpdateCleared(sessionId: sid, dir: prog.dir)
                 toast.show(prog.message.isEmpty ? "已更新" : prog.message)
             }
         } else {
             composeProgressBySession[sid] = prog
+        }
+    }
+
+    func updateDockerImage(
+        sessionId: String,
+        image: String,
+        mode: String,
+        composeDir: String = ""
+    ) async {
+        let sid = sessionId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanImage = image.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDir = composeDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty,
+              dockerUpdatingImageBySession[sid] == nil,
+              (!cleanImage.isEmpty || !cleanDir.isEmpty) else { return }
+
+        let isDirect = mode == "direct"
+        let trackingLabel = cleanImage.isEmpty ? cleanDir : cleanImage
+        dockerUpdatingImageBySession[sid] = trackingLabel
+        lastDockerPullWarningBySession.removeValue(forKey: sid)
+        terminalCompletedNoWarnSessions.remove(sid)
+        defer { dockerUpdatingImageBySession.removeValue(forKey: sid) }
+
+        do {
+            if !cleanDir.isEmpty {
+                let _: Bool = try await core.call(
+                    "composeRunUpdate",
+                    ComposeRunUpdatePayload(
+                        sessionId: sid,
+                        dir: cleanDir,
+                        mode: isDirect ? "direct" : "proxy",
+                        images: []
+                    )
+                )
+            } else if isDirect {
+                _ = try await core.dockerDirectPullImage(sessionId: sid, image: cleanImage)
+            } else {
+                _ = try await core.dockerProxyPullImage(sessionId: sid, image: cleanImage)
+            }
+
+            if let warn = lastDockerPullWarningBySession.removeValue(forKey: sid), !warn.isEmpty {
+                toast.showWarning(warn)
+            } else {
+                terminalCompletedNoWarnSessions.insert(sid)
+                toast.show(cleanDir.isEmpty ? "镜像已更新" : "更新完成")
+            }
+
+            if let refreshed = try? await core.checkDockerUpdates(sessionId: sid) {
+                handleDockerUpdateSummary(refreshed)
+            }
+        } catch {
+            lastDockerPullWarningBySession.removeValue(forKey: sid)
+            toast.show(error.localizedDescription, isError: true)
         }
     }
 
@@ -363,6 +481,8 @@ final class TerminalStore: ObservableObject {
         guard !sid.isEmpty else { return }
         let targetImages = prompt.images.filter(\.hasUpdate).map(\.image)
         let images = targetImages.isEmpty ? prompt.images.map(\.image) : targetImages
+        lastDockerPullWarningBySession.removeValue(forKey: sid)
+        terminalCompletedNoWarnSessions.remove(sid)
         composeProgressBySession[sid] = ComposeUpdateProgressEvent(
             sessionId: sid,
             dir: prompt.dir,
@@ -379,9 +499,15 @@ final class TerminalStore: ObservableObject {
             )
             composeProgressBySession.removeValue(forKey: sid)
             handleComposeUpdateCleared(sessionId: sid, dir: prompt.dir)
-            toast.show("更新完成")
+            if let warn = lastDockerPullWarningBySession.removeValue(forKey: sid), !warn.isEmpty {
+                toast.showWarning(warn)
+            } else {
+                terminalCompletedNoWarnSessions.insert(sid)
+                toast.show("更新完成")
+            }
         } catch {
             composeProgressBySession.removeValue(forKey: sid)
+            lastDockerPullWarningBySession.removeValue(forKey: sid)
             toast.show(error.localizedDescription, isError: true)
         }
     }
@@ -571,6 +697,7 @@ final class TerminalStore: ObservableObject {
 
     func resizeTerminal(sessionId: String, cols: Int, rows: Int) {
         let c = max(10, min(400, cols)); let r = max(5, min(200, rows))
+        lastKnownTerminalGrid = (cols: c, rows: r)
         terminalControllers[sessionId]?.resize(cols: c, rows: r)
         resizeTasks[sessionId]?.cancel()
         resizeTasks[sessionId] = Task { @MainActor [weak self] in
@@ -711,7 +838,11 @@ final class TerminalStore: ObservableObject {
         Task { _ = try? await sessionProxyGetStatus(sessionId: sessionId) }
     }
 
-    func connect(server: ServerView, cols: Int = 80, rows: Int = 24) async {
+    func connect(server: ServerView, cols: Int = 0, rows: Int = 0) async {
+        let defaultCols = AgDevice.isPad ? 120 : 80
+        let defaultRows = AgDevice.isPad ? 36 : 24
+        let effectiveCols = cols > 0 ? cols : (lastKnownTerminalGrid?.cols ?? defaultCols)
+        let effectiveRows = rows > 0 ? rows : (lastKnownTerminalGrid?.rows ?? defaultRows)
         let placeholderId = "pending-\(UUID().uuidString)"
         sessions.append(SessionInfo(
             sessionId: placeholderId, serverId: server.id, serverName: server.name,
@@ -723,7 +854,7 @@ final class TerminalStore: ObservableObject {
         router.selectedTab = .terminal
 
         do {
-            let info: SessionInfo = try await core.call("connectServer", ConnectPayload(serverId: server.id, cols: max(10, cols), rows: max(5, rows)))
+            let info: SessionInfo = try await core.call("connectServer", ConnectPayload(serverId: server.id, cols: max(10, effectiveCols), rows: max(5, effectiveRows)))
             guard !lock.isLocked, sessions.contains(where: { $0.sessionId == placeholderId }) else {
                 sessions.removeAll { $0.sessionId == placeholderId }
                 let _: Bool? = try? await core.call("disconnectSession", ["sessionId": info.sessionId])
@@ -732,8 +863,8 @@ final class TerminalStore: ObservableObject {
             sessions.removeAll { $0.sessionId == placeholderId }
             let controller = makeTerminalController(
                 sessionId: info.sessionId,
-                cols: cols,
-                rows: rows,
+                cols: effectiveCols,
+                rows: effectiveRows,
                 tmuxAutoAttach: server.tmuxAutoAttach
             )
             controllerRegistry.set(controller, for: info.sessionId)
@@ -783,6 +914,11 @@ final class TerminalStore: ObservableObject {
         systemUpdatingSessions.remove(sessionId)
         proxyDownloadProgressBySession.removeValue(forKey: sessionId)
         proxyDownloadingSessions.remove(sessionId)
+        dockerAutoDismissTasks.removeValue(forKey: sessionId)?.cancel()
+        dockerUpdatesBySession.removeValue(forKey: sessionId)
+        dockerUpdatingImageBySession.removeValue(forKey: sessionId)
+        lastDockerPullWarningBySession.removeValue(forKey: sessionId)
+        terminalCompletedNoWarnSessions.remove(sessionId)
         dismissedComposeDirs = dismissedComposeDirs.filter { !$0.hasPrefix("\(sessionId)|") }
         if pendingAutoOpenSftpSessionId == sessionId { pendingAutoOpenSftpSessionId = nil }
         sessions.removeAll { $0.sessionId == sessionId }

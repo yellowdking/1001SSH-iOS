@@ -11,7 +11,7 @@ final class LockStore: ObservableObject {
     @Published var autoLockMinutes: Int
     @Published var showPrivacyShield: Bool = false
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     nonisolated let keychain: KeychainMasterKeyStore
     let toast: ToastCenter
 
@@ -25,12 +25,12 @@ final class LockStore: ObservableObject {
     var onLockedCleanup: (() -> Void)?
 
     private let defaults: UserDefaults
-    static let kBiometricEnabled = "gssh.biometricUnlockEnabled"
-    static let kAutoLockMinutes = "gssh.autoLockMinutes"
+    static let kBiometricEnabled = "ssh1001.biometricUnlockEnabled"
+    static let kAutoLockMinutes = "ssh1001.autoLockMinutes"
     static let autoLockChoices = [0, 1, 5, 15, 30]
 
     init(
-        core: GravityCoreBridge = .shared,
+        core: Ssh1001CoreBridge = .shared,
         keychain: KeychainMasterKeyStore = .shared,
         toast: ToastCenter,
         defaults: UserDefaults = .standard

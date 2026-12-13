@@ -6,13 +6,13 @@ final class DiagnosticsStore: ObservableObject {
     @Published var summary: DiagnosticSummary = DiagnosticSummary()
     @Published var isLoading: Bool = false
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore?
     let toast: ToastCenter
 
     private struct LimitPayload: Codable, Sendable { let limit: Int }
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore? = nil, toast: ToastCenter) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore? = nil, toast: ToastCenter) {
         self.core = core
         self.lock = lock
         self.toast = toast

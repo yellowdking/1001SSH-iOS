@@ -3,7 +3,7 @@ import CoreText
 import SwiftUI
 import UIKit
 
-final class TerminalCanvasUIView: TerminalKeyResponderView {
+final class TerminalCanvasUIView: TerminalKeyResponderView, UIPointerInteractionDelegate, UIContextMenuInteractionDelegate {
     static let padX: CGFloat = 6
     static let padY: CGFloat = 4
 
@@ -80,18 +80,35 @@ final class TerminalCanvasUIView: TerminalKeyResponderView {
 
     private func applyActiveSkinAppearance() {
         let skin = AgPalette.currentSkin
-        let isGlass = skin.isGlass
-        isOpaque = !isGlass
-        backgroundColor = isGlass
-            ? TerminalColors.uiColor(TerminalColors.defaultBG(for: skin), alphaScale: 0.58)
-            : TerminalColors.uiColor(TerminalColors.defaultBG(for: skin))
-        let targetKbAppearance: UIKeyboardAppearance = skin.isLight ? .light : .dark
-        if keyboardAppearance != targetKbAppearance {
-            keyboardAppearance = targetKbAppearance
+        isOpaque = true
+        backgroundColor = TerminalColors.uiColor(TerminalColors.defaultBG(for: skin))
+        if keyboardAppearance != .light {
+            keyboardAppearance = .light
             if isFirstResponder {
                 reloadInputViews()
             }
         }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        syncDisplayScale()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        if traitCollection.displayScale != previousTraitCollection?.displayScale {
+            syncDisplayScale()
+        }
+    }
+
+    private func syncDisplayScale() {
+        let scale = window?.screen.scale ?? traitCollection.displayScale
+        if scale > 0, abs(contentScaleFactor - scale) > 0.01 {
+            contentScaleFactor = scale
+        }
+        recalculateGridIfNeeded(force: false)
+        setNeedsDisplay()
     }
 
     @available(*, unavailable)
@@ -100,7 +117,7 @@ final class TerminalCanvasUIView: TerminalKeyResponderView {
     }
 
     func setFontSize(_ size: CGFloat) {
-        let clamped = min(22, max(10, size))
+        let clamped = min(26, max(10, size))
         guard abs(clamped - fontSet.fontSize) >= 0.2 else { return }
         fontSet = CoreTextFontSet(size: clamped)
         glyphCache.clear()
@@ -160,7 +177,7 @@ final class TerminalCanvasUIView: TerminalKeyResponderView {
         let defaultBG = TerminalColors.defaultBG(for: skin)
         let bgComp = TerminalColors.components(defaultBG)
         ctx.clear(bounds)
-        ctx.setFillColor(red: bgComp.r, green: bgComp.g, blue: bgComp.b, alpha: skin.isGlass ? 0.58 : bgComp.a)
+        ctx.setFillColor(red: bgComp.r, green: bgComp.g, blue: bgComp.b, alpha: bgComp.a)
         ctx.fill(bounds)
         guard let ctrl = controller else { return }
 
@@ -317,6 +334,38 @@ final class TerminalCanvasUIView: TerminalKeyResponderView {
         pan.allowedScrollTypesMask = .all
         let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
         [tap, longPress, pan, pinch].forEach(addGestureRecognizer)
+        addInteraction(UIPointerInteraction(delegate: self))
+        addInteraction(UIContextMenuInteraction(delegate: self))
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        UIPointerStyle(shape: .verticalBeam(length: fontSet.cellHeight), constrainedAxes: [])
+    }
+
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction,
+        configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            var actions: [UIAction] = []
+            if let ctrl = self.controller, !ctrl.selectedText().isEmpty {
+                actions.append(UIAction(title: "复制", image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
+                    self?.onCopyShortcut?()
+                })
+            }
+            actions.append(UIAction(title: "粘贴", image: UIImage(systemName: "doc.on.clipboard")) { [weak self] _ in
+                self?.onPasteShortcut?()
+            })
+            actions.append(UIAction(title: "全选", image: UIImage(systemName: "selection.pin.in.out")) { [weak self] _ in
+                guard let ctrl = self?.controller else { return }
+                ctrl.selection = TerminalSelectionHelper.selectAllVisible(snapshot: ctrl.snapshot)
+            })
+            actions.append(UIAction(title: "清屏", image: UIImage(systemName: "clear")) { [weak self] _ in
+                self?.onSendRawSequence?("\u{0C}")
+            })
+            return UIMenu(children: actions)
+        }
     }
 
     private func pointToCell(_ pt: CGPoint, snap: RenderSnapshot) -> CellPos {
@@ -443,7 +492,7 @@ final class TerminalCanvasUIView: TerminalKeyResponderView {
         case .began:
             pinchBaseFontSize = fontSet.fontSize
         case .changed:
-            let next = min(22, max(10, round(pinchBaseFontSize * gr.scale)))
+            let next = min(26, max(10, round(pinchBaseFontSize * gr.scale)))
             if next != fontSet.fontSize {
                 setFontSize(next)
                 onFontSizeChanged?(next)

@@ -126,39 +126,19 @@ enum TerminalColors {
     }
 
     static func defaultFG(for skin: AgSkin) -> UInt32 {
-        switch skin {
-        case .dark: return 0xFFE6EAF5
-        case .minimalLight: return 0xFF151D28
-        case .appleGlass: return 0xFF101A29
-        case .celadonJade: return 0xFF10241E
-        }
+        0xFF132024
     }
 
     static func defaultBG(for skin: AgSkin) -> UInt32 {
-        switch skin {
-        case .dark: return 0xFF0B0D12
-        case .minimalLight: return 0xFFD4D9E1
-        case .appleGlass: return 0xFFC2CBD7
-        case .celadonJade: return 0xFFCAD7D1
-        }
+        0xFFCCD5D7
     }
 
     static func cursorColor(for skin: AgSkin) -> UInt32 {
-        switch skin {
-        case .dark: return 0xFF818CF8
-        case .minimalLight: return 0xFF334155
-        case .appleGlass: return 0xFF0B63CE
-        case .celadonJade: return 0xFF0D9488
-        }
+        0xE61A6E72
     }
 
     static func selectionTint(for skin: AgSkin) -> UInt32 {
-        switch skin {
-        case .dark: return 0xFF38BDF8
-        case .minimalLight: return 0xFF0284C7
-        case .appleGlass: return 0xFF0B63CE
-        case .celadonJade: return 0xFF0D9488
-        }
+        0xFF1A6E72
     }
 
     static func uiColor(_ argb: UInt32, alphaScale: CGFloat = 1.0) -> UIColor {
@@ -166,95 +146,41 @@ enum TerminalColors {
         return UIColor(red: c.r, green: c.g, blue: c.b, alpha: min(1.0, max(0.0, c.a * alphaScale)))
     }
 
-    private static let darkAnsi16: [UInt32] = [
-        0xFF1A202E, // 0 black
-        0xFFF87171, // 1 red
-        0xFF4ADE80, // 2 green
-        0xFFFBBF24, // 3 yellow
-        0xFF60A5FA, // 4 blue
-        0xFFC084FC, // 5 magenta
-        0xFF38BDF8, // 6 cyan
-        0xFFE6EAF5, // 7 white
-        0xFF64748B, // 8 bright black
-        0xFFFCA5A5, // 9 bright red
-        0xFF86EFAC, // 10 bright green
-        0xFFFDE047, // 11 bright yellow
-        0xFF93C5FD, // 12 bright blue
-        0xFFD8B4FE, // 13 bright magenta
-        0xFF7DD3FC, // 14 bright cyan
-        0xFFFFFFFF  // 15 bright white
+    private static let jadeIceAnsi16: [UInt32] = [
+        0xFF132024, // 0 black (obsidian-jade ink)
+        0xFFA61B29, // 1 red
+        0xFF0F6349, // 2 green
+        0xFF7E4A08, // 3 yellow
+        0xFF1B4E8A, // 4 blue
+        0xFF66298A, // 5 magenta
+        0xFF115B69, // 6 cyan
+        0xFF3B4F55, // 7 white
+        0xFF4A6066, // 8 bright black
+        0xFF8E1522, // 9 bright red
+        0xFF0B513B, // 10 bright green
+        0xFF6B3D06, // 11 bright yellow
+        0xFF153E70, // 12 bright blue
+        0xFF521E70, // 13 bright magenta
+        0xFF0C4954, // 14 bright cyan
+        0xFF0B1518  // 15 bright white
     ]
 
-    private static let minimalLightAnsi16: [UInt32] = [
-        0xFF1E293B, // 0 black (slate ink)
-        0xFFDC2626, // 1 red (crimson)
-        0xFF15803D, // 2 green (forest green)
-        0xFFB45309, // 3 yellow (amber)
-        0xFF1D4ED8, // 4 blue (cobalt)
-        0xFF7E22CE, // 5 magenta (plum)
-        0xFF0E7490, // 6 cyan (deep teal)
-        0xFF475569, // 7 white (slate 600 for readable contrast on paper)
-        0xFF64748B, // 8 bright black
-        0xFFB91C1C, // 9 bright red
-        0xFF166534, // 10 bright green
-        0xFF92400E, // 11 bright yellow
-        0xFF1E40AF, // 12 bright blue
-        0xFF6B21A8, // 13 bright magenta
-        0xFF155E75, // 14 bright cyan
-        0xFF0F172A  // 15 bright white (deep slate ink on daylight paper)
-    ]
-
-    private static let appleGlassAnsi16: [UInt32] = [
-        0xFF0C1B33, // 0 black (deep sapphire ink)
-        0xFFD70015, // 1 red (Apple HIG Red)
-        0xFF007D35, // 2 green (Apple HIG Green)
-        0xFFA05A00, // 3 yellow (Apple HIG Amber)
-        0xFF0062CC, // 4 blue (Apple HIG Deep Blue)
-        0xFF8929AD, // 5 magenta (Apple HIG Purple)
-        0xFF0071A4, // 6 cyan (Apple HIG Sapphire Cyan)
-        0xFF3A5070, // 7 white (crystal slate)
-        0xFF5C7394, // 8 bright black
-        0xFFC9192B, // 9 bright red
-        0xFF00692C, // 10 bright green
-        0xFF8A4D00, // 11 bright yellow
-        0xFF007AFF, // 12 bright blue (Apple Blue)
-        0xFF9F3EC2, // 13 bright magenta
-        0xFF0082BD, // 14 bright cyan
-        0xFF071224  // 15 bright white (dense midnight sapphire ink)
-    ]
-
-    private static let celadonJadeAnsi16: [UInt32] = [
-        0xFF102A23, // 0 black (deep ink)
-        0xFFC81E1E, // 1 red (vermilion)
-        0xFF047857, // 2 green (emerald)
-        0xFFB45309, // 3 yellow (amber)
-        0xFF1E40AF, // 4 blue (porcelain cobalt)
-        0xFF6D28D9, // 5 magenta (glazed violet)
-        0xFF0E7490, // 6 cyan (teal)
-        0xFF3B5E54, // 7 white (celadon slate)
-        0xFF577B70, // 8 bright black
-        0xFF991B1B, // 9 bright red
-        0xFF065F46, // 10 bright green
-        0xFF92400E, // 11 bright yellow
-        0xFF1E3A8A, // 12 bright blue
-        0xFF5B21B6, // 13 bright magenta
-        0xFF0D9488, // 14 bright cyan (jade teal)
-        0xFF0B1F1A  // 15 bright white (dense pine ink)
-    ]
-
-    static func ansi16Palette(for skin: AgSkin) -> [UInt32] {
-        switch skin {
-        case .dark: return darkAnsi16
-        case .minimalLight: return minimalLightAnsi16
-        case .appleGlass: return appleGlassAnsi16
-        case .celadonJade: return celadonJadeAnsi16
-        }
+    static func ansi16Palette(for skin: AgSkin = .jadeIce) -> [UInt32] {
+        jadeIceAnsi16
     }
 
     static func ansi256(_ index: Int, skin: AgSkin = AgPalette.currentSkin) -> UInt32 {
         let idx = max(0, min(255, index))
         if idx < 16 {
-            return ansi16Palette(for: skin)[idx]
+            return jadeIceAnsi16[idx]
+        }
+        // Remap KeywordHighlighter daylight-unfriendly 256-color accents to legible Jade Ice inks
+        switch idx {
+        case 203: return jadeIceAnsi16[1]
+        case 221: return jadeIceAnsi16[3]
+        case 114: return jadeIceAnsi16[2]
+        case 117: return jadeIceAnsi16[6]
+        default: break
         }
         let rawColor: UInt32
         if idx < 232 {
@@ -267,10 +193,7 @@ enum TerminalColors {
             let gray = 8 + (idx - 232) * 10
             rawColor = rgb(gray, gray, gray)
         }
-        if skin.isLight {
-            return adaptAnsi256ForDaylight(rawColor)
-        }
-        return rawColor
+        return adaptAnsi256ForDaylight(rawColor)
     }
 
     private static func adaptAnsi256ForDaylight(_ argb: UInt32) -> UInt32 {
@@ -279,7 +202,7 @@ enum TerminalColors {
         let b = Double(argb & 0xFF) / 255.0
         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
         guard luma > 0.44 else { return argb }
-        let targetLuma = max(0.18, 0.44 - (luma - 0.44) * 0.56)
+        let targetLuma = max(0.16, 0.42 - (luma - 0.44) * 0.56)
         let scale = targetLuma / max(0.001, luma)
         let nr = Int((r * scale * 255.0).rounded())
         let ng = Int((g * scale * 255.0).rounded())

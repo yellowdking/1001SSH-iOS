@@ -9,6 +9,7 @@ enum SyncScreenTab: Int, Hashable {
 struct SyncScreenView: View {
     @EnvironmentObject private var sync: SyncStore
     @EnvironmentObject private var app: AppCoordinator
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var userSelectedTab: SyncScreenTab?
 
     private var effectiveTab: SyncScreenTab {
@@ -35,29 +36,56 @@ struct SyncScreenView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            tabHeaderBar
-                .padding(.horizontal, 14)
-                .padding(.top, 10)
-                .padding(.bottom, 6)
+            AgReadableContainer(maxWidth: 960) {
+                tabHeaderBar
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+                    .padding(.bottom, 6)
+            }
 
             ScrollView {
-                VStack(spacing: 12) {
-                    SyncRelayCardView()
+                AgReadableContainer(maxWidth: 960) {
+                    Group {
+                        if horizontalSizeClass == .regular {
+                            HStack(alignment: .top, spacing: 14) {
+                                VStack(spacing: 12) {
+                                    SyncRelayCardView()
+                                    statusBannerView
+                                }
+                                .frame(width: 320)
 
-                    statusBannerView
+                                Group {
+                                    switch effectiveTab {
+                                    case .paired:
+                                        SyncPairedAndInboxView()
+                                    case .send:
+                                        SyncSendTabView()
+                                    case .receive:
+                                        SyncReceiveTabView()
+                                    }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        } else {
+                            VStack(spacing: 12) {
+                                SyncRelayCardView()
+                                statusBannerView
 
-                    switch effectiveTab {
-                    case .paired:
-                        SyncPairedAndInboxView()
-                    case .send:
-                        SyncSendTabView()
-                    case .receive:
-                        SyncReceiveTabView()
+                                switch effectiveTab {
+                                case .paired:
+                                    SyncPairedAndInboxView()
+                                case .send:
+                                    SyncSendTabView()
+                                case .receive:
+                                    SyncReceiveTabView()
+                                }
+                            }
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 6)
-                .padding(.bottom, 28)
             }
         }
         .background(AgWorkspaceBackgroundView())
@@ -65,7 +93,7 @@ struct SyncScreenView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task {
             await sync.refreshSync()
-            let _: Bool? = try? await GravityCoreBridge.shared.callEmpty("startWatchSyncInbox")
+            let _: Bool? = try? await Ssh1001CoreBridge.shared.callEmpty("startWatchSyncInbox")
         }
         .onDisappear {
             if let state = sync.activeSyncFlow?.state,
@@ -88,7 +116,7 @@ struct SyncScreenView: View {
                         Task { await sync.cancelSyncFlow() }
                     }
                 )
-                .presentationDetents([.height(320), .medium, .large])
+                .agCompactDetents([.height(320), .medium, .large])
                 .interactiveDismissDisabled(true)
             }
         }
@@ -106,7 +134,7 @@ struct SyncScreenView: View {
                         Task { await sync.confirmSAS(false) }
                     }
                 )
-                .presentationDetents([.height(320), .medium])
+                .agCompactDetents([.height(320), .medium])
                 .interactiveDismissDisabled(true)
             }
         }
@@ -116,7 +144,8 @@ struct SyncScreenView: View {
         )) {
             SyncPreviewSheet()
                 .injectStores(app)
-                .presentationDetents([.medium, .large])
+                .agCompactDetents([.medium, .large])
+                .agAdaptiveSheet(wide: true)
         }
     }
 

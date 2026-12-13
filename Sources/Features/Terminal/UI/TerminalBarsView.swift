@@ -8,7 +8,6 @@ struct SessionTabsStripView: View {
     let onAddHost: () -> Void
 
     var body: some View {
-        let isGlass = AgPalette.currentSkin.isGlass
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(sessions) { session in
@@ -38,29 +37,15 @@ struct SessionTabsStripView: View {
                     .padding(.leading, 9)
                     .padding(.trailing, 4)
                     .frame(height: 32)
-                    .background {
-                        if isGlass {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(.ultraThinMaterial)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(isSelected ? Color.white.opacity(0.68) : Color.white.opacity(0.30))
-                                )
-                        } else {
-                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(isSelected ? AgPalette.cardElevated : AgPalette.card)
-                        }
-                    }
-                    .overlay {
-                        if isGlass && !isSelected {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1)
-                        } else {
-                            RoundedRectangle(cornerRadius: isGlass ? 9 : 8, style: .continuous)
-                                .strokeBorder(isSelected ? AgPalette.indigo : AgPalette.border, lineWidth: isSelected ? 1.2 : 1)
-                        }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: isGlass ? 9 : 8, style: .continuous))
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(isSelected ? AgPalette.cardElevated : AgPalette.card)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isSelected ? AgPalette.indigo : AgPalette.border, lineWidth: isSelected ? 1.2 : 1)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .onTapGesture {
                         AgHaptics.selectionTick()
                         onSelect(session.sessionId)
@@ -75,36 +60,21 @@ struct SessionTabsStripView: View {
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(AgPalette.textSecondary)
                         .frame(width: 30, height: 32)
-                        .background {
-                            if isGlass {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(.ultraThinMaterial)
-                                    .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.white.opacity(0.32)))
-                            } else {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous).fill(AgPalette.card)
-                            }
-                        }
-                        .overlay {
-                            if isGlass {
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1)
-                            } else {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(AgPalette.border, lineWidth: 1)
-                            }
-                        }
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(AgPalette.card)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(AgPalette.border, lineWidth: 1)
+                        )
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
         }
-        .background {
-            if isGlass {
-                Rectangle().fill(.ultraThinMaterial).overlay(Color.white.opacity(0.26))
-            } else {
-                AgPalette.surface
-            }
-        }
+        .background(AgPalette.surface)
     }
 
     private func statusColor(for status: String) -> Color {
@@ -118,6 +88,8 @@ struct SessionTabsStripView: View {
 }
 
 struct TerminalToolbarView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
     let showSearch: Bool
     let showMonitor: Bool
     let monitorAvailable: Bool
@@ -183,83 +155,55 @@ struct TerminalToolbarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
-                iconButton("folder", tint: AgPalette.cyan, action: onOpenSftp)
-                iconButton("bolt.fill", tint: AgPalette.indigoLight) { onOpenQuickDrawer(0) }
-                iconButton("clock.arrow.circlepath", tint: AgPalette.textSecondary) { onOpenQuickDrawer(2) }
-                iconButton("doc.on.clipboard", tint: AgPalette.textPrimary, action: onPaste)
-                iconButton("magnifyingglass", tint: showSearch ? AgPalette.cyan : AgPalette.textSecondary, action: onToggleSearch)
-                if monitorAvailable {
-                    iconButton("waveform.path.ecg", tint: showMonitor ? AgPalette.green : AgPalette.textMuted, action: onToggleMonitor)
-                }
-
-                Spacer(minLength: 4)
-
-                iconButton("arrow.clockwise", tint: AgPalette.textSecondary, action: onReconnect)
-                iconButton("power", tint: AgPalette.red.opacity(0.85), action: onDisconnect)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    pillButton(
-                        icon: "keyboard", dotColor: nil, text: "键盘",
-                        active: keyboardVisible, activeColor: AgPalette.cyan, action: onToggleKeyboard
-                    )
-
-                    if canBroadcast {
-                        pillButton(
-                            icon: "dot.radiowaves.left.and.right", dotColor: nil, text: "广播",
-                            active: broadcastEnabled, activeColor: AgPalette.amber, action: onToggleBroadcast
-                        )
+            if horizontalSizeClass == .regular {
+                HStack(spacing: 4) {
+                    iconButton("folder", tint: AgPalette.cyan, action: onOpenSftp)
+                    iconButton("bolt.fill", tint: AgPalette.indigoLight) { onOpenQuickDrawer(0) }
+                    iconButton("clock.arrow.circlepath", tint: AgPalette.textSecondary) { onOpenQuickDrawer(2) }
+                    iconButton("doc.on.clipboard", tint: AgPalette.textPrimary, action: onPaste)
+                    iconButton("magnifyingglass", tint: showSearch ? AgPalette.cyan : AgPalette.textSecondary, action: onToggleSearch)
+                    if monitorAvailable {
+                        iconButton("waveform.path.ecg", tint: showMonitor ? AgPalette.green : AgPalette.textMuted, action: onToggleMonitor)
                     }
 
-                    pillButton(
-                        icon: "gauge.with.needle", dotColor: nil, text: "运维",
-                        active: false, activeColor: AgPalette.cyan, action: onOpenOps
-                    )
+                    Divider()
+                        .frame(height: 18)
+                        .overlay(AgPalette.border)
+                        .padding(.horizontal, 2)
 
-                    pillButton(
-                        icon: "network",
-                        dotColor: nil,
-                        text: sessionProxyEnabled && sessionProxyListenPort > 0
-                            ? "代理 :\(sessionProxyListenPort)"
-                            : "会话代理",
-                        active: sessionProxyEnabled,
-                        activeColor: AgPalette.cyan,
-                        action: onToggleSessionProxy
-                    )
-                    .opacity(sessionProxyToggling ? 0.65 : 1.0)
-                    .disabled(sessionProxyToggling)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        toolbarPills
+                    }
 
-                    pillButton(
-                        icon: "point.3.connected.trianglepath.dotted", dotColor: nil,
-                        text: runningTunnelCount > 0 ? "隧道 \(runningTunnelCount)" : "隧道",
-                        active: runningTunnelCount > 0, activeColor: AgPalette.green,
-                        action: onOpenTunnels
-                    )
-
-                    pillButton(
-                        icon: nil, dotColor: cursorModeEffective ? AgPalette.cyan : AgPalette.textMuted,
-                        text: touchModeLabel, active: cursorModeEffective, activeColor: AgPalette.indigo,
-                        action: onCycleTouchMode
-                    )
-
-                    pillButton(
-                        icon: nil, dotColor: sensitivityColor, text: "速度: \(touchSensitivity.label)",
-                        active: false, activeColor: sensitivityColor, action: onCycleTouchSensitivity
-                    )
-
-                    pillButton(
-                        icon: nil,
-                        dotColor: (ctrlActive || altActive) ? AgPalette.cyan : (showMoreKeys ? AgPalette.indigoLight : AgPalette.textMuted),
-                        text: fnPillTitle, active: showMoreKeys || ctrlActive || altActive,
-                        activeColor: AgPalette.indigo, action: onToggleMoreKeys
-                    )
+                    iconButton("arrow.clockwise", tint: AgPalette.textSecondary, action: onReconnect)
+                    iconButton("power", tint: AgPalette.red.opacity(0.85), action: onDisconnect)
                 }
                 .padding(.horizontal, 8)
-                .padding(.vertical, 3)
+                .padding(.vertical, 4)
+            } else {
+                HStack(spacing: 2) {
+                    iconButton("folder", tint: AgPalette.cyan, action: onOpenSftp)
+                    iconButton("bolt.fill", tint: AgPalette.indigoLight) { onOpenQuickDrawer(0) }
+                    iconButton("clock.arrow.circlepath", tint: AgPalette.textSecondary) { onOpenQuickDrawer(2) }
+                    iconButton("doc.on.clipboard", tint: AgPalette.textPrimary, action: onPaste)
+                    iconButton("magnifyingglass", tint: showSearch ? AgPalette.cyan : AgPalette.textSecondary, action: onToggleSearch)
+                    if monitorAvailable {
+                        iconButton("waveform.path.ecg", tint: showMonitor ? AgPalette.green : AgPalette.textMuted, action: onToggleMonitor)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    iconButton("arrow.clockwise", tint: AgPalette.textSecondary, action: onReconnect)
+                    iconButton("power", tint: AgPalette.red.opacity(0.85), action: onDisconnect)
+                }
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+
+                ScrollView(.horizontal, showsIndicators: false) {
+                    toolbarPills
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                }
             }
 
             if showMoreKeys {
@@ -275,12 +219,65 @@ struct TerminalToolbarView: View {
                 )
             }
         }
-        .background {
-            if AgPalette.currentSkin.isGlass {
-                Rectangle().fill(.ultraThinMaterial).overlay(Color.white.opacity(0.28))
-            } else {
-                AgPalette.surface
+        .background(AgPalette.surface)
+    }
+
+    private var toolbarPills: some View {
+        HStack(spacing: 6) {
+            pillButton(
+                icon: "keyboard", dotColor: nil, text: "键盘",
+                active: keyboardVisible, activeColor: AgPalette.cyan, action: onToggleKeyboard
+            )
+
+            if canBroadcast {
+                pillButton(
+                    icon: "dot.radiowaves.left.and.right", dotColor: nil, text: "广播",
+                    active: broadcastEnabled, activeColor: AgPalette.amber, action: onToggleBroadcast
+                )
             }
+
+            pillButton(
+                icon: "gauge.with.needle", dotColor: nil, text: "运维",
+                active: false, activeColor: AgPalette.cyan, action: onOpenOps
+            )
+
+            pillButton(
+                icon: "network",
+                dotColor: nil,
+                text: sessionProxyEnabled && sessionProxyListenPort > 0
+                    ? "代理 :\(sessionProxyListenPort)"
+                    : "会话代理",
+                active: sessionProxyEnabled,
+                activeColor: AgPalette.cyan,
+                action: onToggleSessionProxy
+            )
+            .opacity(sessionProxyToggling ? 0.65 : 1.0)
+            .disabled(sessionProxyToggling)
+
+            pillButton(
+                icon: "point.3.connected.trianglepath.dotted", dotColor: nil,
+                text: runningTunnelCount > 0 ? "隧道 \(runningTunnelCount)" : "隧道",
+                active: runningTunnelCount > 0, activeColor: AgPalette.green,
+                action: onOpenTunnels
+            )
+
+            pillButton(
+                icon: nil, dotColor: cursorModeEffective ? AgPalette.cyan : AgPalette.textMuted,
+                text: touchModeLabel, active: cursorModeEffective, activeColor: AgPalette.indigo,
+                action: onCycleTouchMode
+            )
+
+            pillButton(
+                icon: nil, dotColor: sensitivityColor, text: "速度: \(touchSensitivity.label)",
+                active: false, activeColor: sensitivityColor, action: onCycleTouchSensitivity
+            )
+
+            pillButton(
+                icon: nil,
+                dotColor: (ctrlActive || altActive) ? AgPalette.cyan : (showMoreKeys ? AgPalette.indigoLight : AgPalette.textMuted),
+                text: fnPillTitle, active: showMoreKeys || ctrlActive || altActive,
+                activeColor: AgPalette.indigo, action: onToggleMoreKeys
+            )
         }
     }
 
@@ -327,31 +324,14 @@ struct TerminalToolbarView: View {
             }
             .padding(.horizontal, 9)
             .frame(height: 27)
-            .background {
-                if AgPalette.currentSkin.isGlass && !active {
-                    Capsule(style: .continuous)
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule(style: .continuous).fill(Color.white.opacity(0.34)))
-                } else if AgPalette.currentSkin.isGlass && active {
-                    Capsule(style: .continuous)
-                        .fill(activeColor.opacity(0.18))
-                } else {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(active ? activeColor.opacity(0.2) : AgPalette.cardElevated)
-                }
-            }
-            .overlay {
-                if AgPalette.currentSkin.isGlass && !active {
-                    Capsule(style: .continuous)
-                        .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1)
-                } else if AgPalette.currentSkin.isGlass && active {
-                    Capsule(style: .continuous)
-                        .strokeBorder(activeColor.opacity(0.68), lineWidth: 1)
-                } else {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .strokeBorder(active ? activeColor.opacity(0.7) : AgPalette.border, lineWidth: 1)
-                }
-            }
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(active ? activeColor.opacity(0.2) : AgPalette.cardElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(active ? activeColor.opacity(0.7) : AgPalette.border, lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
     }

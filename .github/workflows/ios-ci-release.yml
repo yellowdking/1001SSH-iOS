@@ -1,4 +1,4 @@
-# GravitySSH iOS CI & Release
+# 1001SSH iOS CI & Release
 name: iOS CI & Release
 
 on:
@@ -87,7 +87,7 @@ jobs:
             exit 1
           fi
 
-      - name: Build GravityCore.xcframework
+      - name: Build Ssh1001Core.xcframework
         shell: bash
         run: |
           set -o pipefail
@@ -122,17 +122,17 @@ jobs:
               if "iOS" not in runtime:
                   continue
               for d in devs[runtime]:
-                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                  if d.get("isAvailable") and ("iPad" in d.get("name", "") or "iPhone" in d.get("name", "")):
                       candidates.append(d["udid"])
           if not candidates:
-              sys.exit("No available iPhone simulator found")
+              sys.exit("No available iOS simulator found")
           print(candidates[0])
           ')
           echo "Running XCTest on Simulator UDID=${SIM_ID}"
           set -o pipefail
           if ! xcodebuild test \
-            -project GravitySSH.xcodeproj \
-            -scheme GravitySSH \
+            -project Ssh1001.xcodeproj \
+            -scheme Ssh1001 \
             -destination "platform=iOS Simulator,id=${SIM_ID}" \
             -parallel-testing-enabled NO \
             -test-timeouts-enabled YES \
@@ -162,8 +162,8 @@ jobs:
         run: |
           set -o pipefail
           if ! xcodebuild build \
-            -project GravitySSH.xcodeproj \
-            -scheme GravitySSH \
+            -project Ssh1001.xcodeproj \
+            -scheme Ssh1001 \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
@@ -185,20 +185,20 @@ jobs:
             exit 1
           fi
 
-          APP_DIR="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/GravitySSH.app"
+          APP_DIR="$RUNNER_TEMP/DerivedData/Build/Products/Release-iphoneos/Ssh1001.app"
           if [ ! -d "$APP_DIR" ]; then
-            echo "::error::Built GravitySSH.app not found at ${APP_DIR}"
+            echo "::error::Built Ssh1001.app not found at ${APP_DIR}"
             exit 1
           fi
 
           rm -rf "$RUNNER_TEMP/unsigned_stage"
           mkdir -p "$RUNNER_TEMP/unsigned_stage/Payload" dist
           cp -R "$APP_DIR" "$RUNNER_TEMP/unsigned_stage/Payload/"
-          xattr -cr "$RUNNER_TEMP/unsigned_stage/Payload/GravitySSH.app"
-          codesign --force --deep --sign "-" --timestamp=none "$RUNNER_TEMP/unsigned_stage/Payload/GravitySSH.app"
-          codesign --verify --deep --strict "$RUNNER_TEMP/unsigned_stage/Payload/GravitySSH.app"
+          xattr -cr "$RUNNER_TEMP/unsigned_stage/Payload/Ssh1001.app"
+          codesign --force --deep --sign "-" --timestamp=none "$RUNNER_TEMP/unsigned_stage/Payload/Ssh1001.app"
+          codesign --verify --deep --strict "$RUNNER_TEMP/unsigned_stage/Payload/Ssh1001.app"
 
-          UNSIGNED_IPA="$GITHUB_WORKSPACE/dist/GravitySSH-iOS-v${VER}-unsigned.ipa"
+          UNSIGNED_IPA="$GITHUB_WORKSPACE/dist/1001SSH-iOS-v${VER}-unsigned.ipa"
           (cd "$RUNNER_TEMP/unsigned_stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$UNSIGNED_IPA")
 
           python3 - "$UNSIGNED_IPA" <<'PY'
@@ -208,13 +208,13 @@ jobs:
               sys.exit(f"::error::Missing unsigned IPA: {ipa}")
           with zipfile.ZipFile(ipa, "r") as zf:
               names = set(zf.namelist())
-              if "Payload/GravitySSH.app/GravitySSH" not in names:
-                  sys.exit("::error::IPA missing Payload/GravitySSH.app/GravitySSH executable")
-              if "Payload/GravitySSH.app/Info.plist" not in names:
-                  sys.exit("::error::IPA missing Payload/GravitySSH.app/Info.plist")
-              bad = [n for n in names if "GravityCore.framework" in n or "GravityCore.xcframework" in n]
+              if "Payload/Ssh1001.app/Ssh1001" not in names:
+                  sys.exit("::error::IPA missing Payload/Ssh1001.app/Ssh1001 executable")
+              if "Payload/Ssh1001.app/Info.plist" not in names:
+                  sys.exit("::error::IPA missing Payload/Ssh1001.app/Info.plist")
+              bad = [n for n in names if "Ssh1001Core.framework" in n or "Ssh1001Core.xcframework" in n]
               if bad:
-                  sys.exit(f"::error::Static GravityCore must not be embedded in Frameworks/: {bad[:3]}")
+                  sys.exit(f"::error::Static Ssh1001Core must not be embedded in Frameworks/: {bad[:3]}")
           print(f"Verified sideload IPA structure: {ipa} ({os.path.getsize(ipa)} bytes)")
           PY
 
@@ -262,10 +262,10 @@ jobs:
               prof = plistlib.load(f)
           uuid = prof["UUID"]
           ent = prof.get("Entitlements", {})
-          app_id = ent.get("application-identifier", f"{team_id}.com.yellowdking.gravityssh")
-          bundle_id = app_id.split(".", 1)[1] if "." in app_id else "com.yellowdking.gravityssh"
+          app_id = ent.get("application-identifier", f"{team_id}.com.ssh1001.ios")
+          bundle_id = app_id.split(".", 1)[1] if "." in app_id else "com.ssh1001.ios"
           if bundle_id == "*":
-              bundle_id = "com.yellowdking.gravityssh"
+              bundle_id = "com.ssh1001.ios"
           provisions_all = bool(prof.get("ProvisionsAllDevices", False))
           has_devices = bool(prof.get("ProvisionedDevices"))
           get_task_allow = bool(ent.get("get-task-allow", False))
@@ -298,12 +298,12 @@ jobs:
 
           set -o pipefail
           xcodebuild archive \
-            -project GravitySSH.xcodeproj \
-            -scheme GravitySSH \
+            -project Ssh1001.xcodeproj \
+            -scheme Ssh1001 \
             -configuration Release \
             -sdk iphoneos \
             -destination "generic/platform=iOS" \
-            -archivePath "$RUNNER_TEMP/GravitySSH.xcarchive" \
+            -archivePath "$RUNNER_TEMP/Ssh1001.xcarchive" \
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             MARKETING_VERSION="$VER" \
             CURRENT_PROJECT_VERSION="$BUILD_NUM" \
@@ -313,12 +313,12 @@ jobs:
 
           rm -rf "$RUNNER_TEMP/export"
           xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/GravitySSH.xcarchive" \
+            -archivePath "$RUNNER_TEMP/Ssh1001.xcarchive" \
             -exportOptionsPlist "$EXPORT_PLIST" \
             -exportPath "$RUNNER_TEMP/export"
 
           EXPORTED_IPA=$(ls "$RUNNER_TEMP/export/"*.ipa | head -n 1)
-          cp "$EXPORTED_IPA" "dist/GravitySSH-iOS-v${VER}-release.ipa"
+          cp "$EXPORTED_IPA" "dist/1001SSH-iOS-v${VER}-release.ipa"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       - name: Clean Up Signing Keychain & Certificates
@@ -343,7 +343,7 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: gravityssh-ios-v${{ steps.ver.outputs.version }}
+          name: 1001ssh-ios-v${{ steps.ver.outputs.version }}
           path: dist/*
 
   release:
@@ -384,7 +384,7 @@ jobs:
         if: steps.check.outputs.publish == 'true'
         uses: actions/download-artifact@v4
         with:
-          name: gravityssh-ios-v${{ needs.build.outputs.version }}
+          name: 1001ssh-ios-v${{ needs.build.outputs.version }}
           path: dist
 
       - name: Publish GitHub Release
@@ -393,7 +393,7 @@ jobs:
         with:
           tag_name: ${{ needs.build.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: GravitySSH iOS ${{ needs.build.outputs.tag }}
+          name: 1001SSH iOS ${{ needs.build.outputs.tag }}
           generate_release_notes: true
           make_latest: true
           files: |

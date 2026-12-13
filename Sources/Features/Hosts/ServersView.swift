@@ -15,6 +15,7 @@ struct ServersView: View {
     @EnvironmentObject private var lock: LockStore
     @EnvironmentObject private var terminal: TerminalStore
     @EnvironmentObject private var settingsStore: SettingsStore
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var searchText = ""
     @State private var editorContext: ServerEditorContext?
@@ -71,39 +72,25 @@ struct ServersView: View {
                     }
                 }
 
-                Button {
-                    AgHaptics.lightTap()
-                    openCreateEditor()
-                } label: {
-                    let isGlass = AgPalette.currentSkin.isGlass
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(width: 52, height: 52)
-                        .background {
-                            if isGlass {
-                                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                    .fill(AgLiquidGlassStyle.liquidBlueGel)
-                            } else {
+                if horizontalSizeClass != .regular {
+                    Button {
+                        AgHaptics.lightTap()
+                        openCreateEditor()
+                    } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 52, height: 52)
+                            .background(
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                                     .fill(AgPalette.indigo)
-                            }
-                        }
-                        .overlay {
-                            if isGlass {
-                                RoundedRectangle(cornerRadius: 17, style: .continuous)
-                                    .strokeBorder(AgLiquidGlassStyle.gelSpecularRim, lineWidth: 1)
-                            }
-                        }
-                        .shadow(
-                            color: isGlass ? Color(red: 0, green: 0.48, blue: 1.0).opacity(0.32) : .black.opacity(0.35),
-                            radius: isGlass ? 10 : 8,
-                            y: 4
-                        )
+                            )
+                            .shadow(color: .black.opacity(0.22), radius: 8, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 18)
+                    .padding(.bottom, 18)
                 }
-                .buttonStyle(.plain)
-                .padding(.trailing, 18)
-                .padding(.bottom, 18)
             }
             .navigationTitle("主机")
             .navigationBarTitleDisplayMode(.inline)
@@ -222,133 +209,176 @@ struct ServersView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 38)
-        .background {
-            if AgPalette.currentSkin.isGlass {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(Color.white.opacity(0.34)))
-            } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(AgPalette.surface)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(AgPalette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(AgPalette.border, lineWidth: 1)
+        )
+    }
+
+    @ViewBuilder
+    private var serverList: some View {
+        if horizontalSizeClass == .regular {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(groupedServers, id: \.0) { groupName, items in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Text(groupName)
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .foregroundColor(AgPalette.textSecondary)
+                                Text("\(items.count)")
+                                    .font(AgFont.mono(11, weight: .semibold))
+                                    .foregroundColor(AgPalette.textMuted)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 2)
+
+                            LazyVGrid(
+                                columns: [GridItem(.adaptive(minimum: 310, maximum: 480), spacing: 10)],
+                                spacing: 10
+                            ) {
+                                ForEach(items) { server in
+                                    ServerCardRow(
+                                        server: server,
+                                        latency: hosts.latencies[server.id],
+                                        onConnect: { connectToServer(server) },
+                                        onEdit: { openEditEditor(server) },
+                                        onDuplicate: { openDuplicateEditor(server) },
+                                        onOpenTunnels: { tunnelServerId = server.id },
+                                        onProbeLatency: { Task { await hosts.probeLatency(serverIds: [server.id]) } },
+                                        onDelete: { deletingServer = server }
+                                    )
+                                    .contextMenu {
+                                        serverContextMenu(for: server)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 24)
             }
-        }
-        .overlay {
-            if AgPalette.currentSkin.isGlass {
-                RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1.1)
-            } else {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(AgPalette.border, lineWidth: 1)
+            .refreshable {
+                await app.refreshAll()
+            }
+        } else {
+            List {
+                ForEach(groupedServers, id: \.0) { groupName, items in
+                    Section {
+                        ForEach(items) { server in
+                            ServerCardRow(
+                                server: server,
+                                latency: hosts.latencies[server.id],
+                                onConnect: { connectToServer(server) },
+                                onEdit: { openEditEditor(server) },
+                                onDuplicate: { openDuplicateEditor(server) },
+                                onOpenTunnels: { tunnelServerId = server.id },
+                                onProbeLatency: { Task { await hosts.probeLatency(serverIds: [server.id]) } },
+                                onDelete: { deletingServer = server }
+                            )
+                            .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                Button {
+                                    connectToServer(server)
+                                } label: {
+                                    Label("连接", systemImage: "bolt.fill")
+                                }
+                                .tint(AgPalette.indigo)
+                            }
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    deletingServer = server
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+
+                                Button {
+                                    openDuplicateEditor(server)
+                                } label: {
+                                    Label("复制", systemImage: "doc.on.doc")
+                                }
+                                .tint(AgPalette.cyan)
+
+                                Button {
+                                    openEditEditor(server)
+                                } label: {
+                                    Label("编辑", systemImage: "pencil")
+                                }
+                                .tint(AgPalette.indigo)
+                            }
+                            .contextMenu {
+                                serverContextMenu(for: server)
+                            }
+                        }
+                    } header: {
+                        HStack(spacing: 6) {
+                            Text(groupName)
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(AgPalette.textSecondary)
+                            Text("\(items.count)")
+                                .font(AgFont.mono(11, weight: .semibold))
+                                .foregroundColor(AgPalette.textMuted)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 2)
+                        .padding(.vertical, 2)
+                        .textCase(nil)
+                    }
+                }
+
+                Color.clear
+                    .frame(height: 68)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .refreshable {
+                await app.refreshAll()
             }
         }
     }
 
-    private var serverList: some View {
-        List {
-            ForEach(groupedServers, id: \.0) { groupName, items in
-                Section {
-                    ForEach(items) { server in
-                        ServerCardRow(
-                            server: server,
-                            latency: hosts.latencies[server.id],
-                            onConnect: { connectToServer(server) },
-                            onEdit: { openEditEditor(server) },
-                            onDuplicate: { openDuplicateEditor(server) },
-                            onOpenTunnels: { tunnelServerId = server.id },
-                            onProbeLatency: { Task { await hosts.probeLatency(serverIds: [server.id]) } },
-                            onDelete: { deletingServer = server }
-                        )
-                        .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button {
-                                connectToServer(server)
-                            } label: {
-                                Label("连接", systemImage: "bolt.fill")
-                            }
-                            .tint(AgPalette.indigo)
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                            Button(role: .destructive) {
-                                deletingServer = server
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-
-                            Button {
-                                openDuplicateEditor(server)
-                            } label: {
-                                Label("复制", systemImage: "doc.on.doc")
-                            }
-                            .tint(AgPalette.cyan)
-
-                            Button {
-                                openEditEditor(server)
-                            } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
-                            .tint(AgPalette.indigo)
-                        }
-                        .contextMenu {
-                            Button {
-                                connectToServer(server)
-                            } label: {
-                                Label("连接", systemImage: "bolt.fill")
-                            }
-                            Button {
-                                tunnelServerId = server.id
-                            } label: {
-                                Label("隧道", systemImage: "point.3.connected.trianglepath.dotted")
-                            }
-                            Button {
-                                Task { await hosts.probeLatency(serverIds: [server.id]) }
-                            } label: {
-                                Label("测速", systemImage: "speedometer")
-                            }
-                            Button {
-                                openEditEditor(server)
-                            } label: {
-                                Label("编辑", systemImage: "pencil")
-                            }
-                            Button {
-                                openDuplicateEditor(server)
-                            } label: {
-                                Label("复制", systemImage: "doc.on.doc")
-                            }
-                            Divider()
-                            Button(role: .destructive) {
-                                deletingServer = server
-                            } label: {
-                                Label("删除", systemImage: "trash")
-                            }
-                        }
-                    }
-                } header: {
-                    HStack(spacing: 6) {
-                        Text(groupName)
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundColor(AgPalette.textSecondary)
-                        Text("\(items.count)")
-                            .font(AgFont.mono(11, weight: .semibold))
-                            .foregroundColor(AgPalette.textMuted)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 2)
-                    .padding(.vertical, 2)
-                    .textCase(nil)
-                }
-            }
-
-            Color.clear
-                .frame(height: 68)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+    @ViewBuilder
+    private func serverContextMenu(for server: ServerView) -> some View {
+        Button {
+            connectToServer(server)
+        } label: {
+            Label("连接", systemImage: "bolt.fill")
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .refreshable {
-            await app.refreshAll()
+        Button {
+            tunnelServerId = server.id
+        } label: {
+            Label("隧道", systemImage: "point.3.connected.trianglepath.dotted")
+        }
+        Button {
+            Task { await hosts.probeLatency(serverIds: [server.id]) }
+        } label: {
+            Label("测速", systemImage: "speedometer")
+        }
+        Button {
+            openEditEditor(server)
+        } label: {
+            Label("编辑", systemImage: "pencil")
+        }
+        Button {
+            openDuplicateEditor(server)
+        } label: {
+            Label("复制", systemImage: "doc.on.doc")
+        }
+        Divider()
+        Button(role: .destructive) {
+            deletingServer = server
+        } label: {
+            Label("删除", systemImage: "trash")
         }
     }
 
@@ -411,6 +441,14 @@ private struct ServerCardRow: View {
         return AgPalette.green
     }
 
+    private func authBadgeColor(_ type: AuthType) -> Color {
+        switch type {
+        case .key: return AgPalette.green
+        case .keyAndPassword: return AgPalette.cyan
+        case .password: return AgPalette.amber
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 2.5, style: .continuous)
@@ -429,7 +467,7 @@ private struct ServerCardRow: View {
                     .lineLimit(1)
 
                 HStack(spacing: 6) {
-                    AgBadge(text: server.authType.label, color: AgPalette.indigoLight)
+                    AgBadge(text: server.authType.label, color: authBadgeColor(server.authType))
                     if server.proxy.type != .none {
                         AgBadge(text: server.proxy.type.label, color: AgPalette.cyan)
                     }
@@ -469,35 +507,15 @@ private struct ServerCardRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 11)
-        .background {
-            if AgPalette.currentSkin.isGlass {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(AgLiquidGlassStyle.cardSheen)
-                    )
-            } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(AgPalette.card)
-            }
-        }
-        .overlay {
-            if AgPalette.currentSkin.isGlass {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(AgLiquidGlassStyle.cardMeniscusRim, lineWidth: 1.2)
-            } else {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(AgPalette.border, lineWidth: 1)
-            }
-        }
-        .shadow(
-            color: AgPalette.currentSkin.isGlass ? Color(red: 0.05, green: 0.23, blue: 0.48).opacity(0.08) : .clear,
-            radius: AgPalette.currentSkin.isGlass ? 12 : 0,
-            x: 0,
-            y: AgPalette.currentSkin.isGlass ? 5 : 0
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(AgPalette.card)
         )
-        .contentShape(RoundedRectangle(cornerRadius: AgPalette.currentSkin.isGlass ? 16 : 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(AgPalette.border, lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .onTapGesture(perform: onConnect)
     }
 }

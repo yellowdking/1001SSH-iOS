@@ -177,6 +177,7 @@ struct SftpSheetView: View {
             .sheet(item: $peerTransferEntry) { entry in
                 SftpPeerTransferSheet(srcSession: session, entry: entry)
                     .injectStores(app)
+                    .agCompactDetents([.height(340), .medium])
             }
             .sheet(item: $editingFile) { file in
                 SftpEditorSheet(file: file) { updatedContent in
@@ -184,6 +185,7 @@ struct SftpSheetView: View {
                     toast.show("已保存")
                     await loadDirectory(currentPath)
                 }
+                .agAdaptiveSheet(wide: true)
             }
             .alert(
                 "确认删除",
@@ -199,6 +201,7 @@ struct SftpSheetView: View {
                 Text(target.isDir ? "将递归删除目录「\(target.name)」及全部内容，确定继续？" : "确定删除「\(target.name)」？")
             }
         }
+        .agAdaptiveSheet(wide: true)
         .onDisappear {
             cleanupExportURL()
         }

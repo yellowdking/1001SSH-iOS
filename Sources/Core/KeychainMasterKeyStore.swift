@@ -24,7 +24,7 @@ enum BiometricAuthError: LocalizedError {
 final class KeychainMasterKeyStore: @unchecked Sendable {
     static let shared = KeychainMasterKeyStore()
 
-    private let service = "com.yellowdking.gravityssh.keychain"
+    private let service = "com.ssh1001.ios.keychain"
     private let deviceKeyAccount = "vault.device.key.v1"
     private let biometricPasswordAccount = "vault.master.biometric.v1"
     private let lock = NSLock()

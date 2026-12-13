@@ -1,24 +1,24 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class V221FeaturesTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-v221-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v221-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await GravityCoreBridge.shared.initialize(
+        let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v221-\(tag)",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -29,12 +29,12 @@ final class V221FeaturesTests: XCTestCase {
     @MainActor
     func testVersionConsistency221AndBuild20201() {
         let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.5.4")
-        XCTAssertEqual(SettingsStore.buildNumber, 20504)
-        XCTAssertEqual(app.settings.appVersion, "2.5.4")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.8")
+        XCTAssertEqual(SettingsStore.buildNumber, 20708)
+        XCTAssertEqual(app.settings.appVersion, "2.7.8")
         let bundleBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         if let bundleBuild, !bundleBuild.isEmpty {
-            XCTAssertEqual(bundleBuild, "20504")
+            XCTAssertEqual(bundleBuild, "20708")
         }
     }
 
@@ -199,7 +199,7 @@ final class V221FeaturesTests: XCTestCase {
         modified.terminalFontSize = 20
         modified.autoOpenSftp = true
         app.settings.settings = modified
-        app.settings.updateResult = UpdateCheckResult(currentVersion: "2.5.4", latestVersion: "2.5.5", hasUpdate: true)
+        app.settings.updateResult = UpdateCheckResult(currentVersion: "2.7.8", latestVersion: "2.7.9", hasUpdate: true)
         app.settings.reset()
         XCTAssertEqual(app.settings.settings, AppSettings())
         XCTAssertNil(app.settings.updateResult)

@@ -292,7 +292,7 @@ final class TerminalSessionController: ObservableObject, @unchecked Sendable {
 
     private var lastFrameEmitNs: UInt64 = 0
     private var frameFlushScheduled: Bool = false
-    private let coalesceQueue = DispatchQueue(label: "com.yellowdking.gravityssh.term.coalesce", qos: .userInteractive)
+    private let coalesceQueue = DispatchQueue(label: "com.ssh1001.ios.term.coalesce", qos: .userInteractive)
     private var badgeClearWorkItem: DispatchWorkItem?
 
     var effectiveInputLine: String {

@@ -52,20 +52,115 @@ struct DockerContainerItem: Codable, Identifiable, Equatable, Hashable, Sendable
     var state: String
     var status: String
     var ports: String
+    var imageId: String
+    var imageCreated: String
+    var repoDigests: [String]
+    var composeDir: String
+    var composeService: String
+    var imageStale: Bool
 
     var isRunning: Bool { state.lowercased() == "running" || status.lowercased().hasPrefix("up") }
 
-    init(id: String = "", name: String = "", image: String = "", state: String = "", status: String = "", ports: String = "") {
+    init(
+        id: String = "", name: String = "", image: String = "", state: String = "",
+        status: String = "", ports: String = "", imageId: String = "", imageCreated: String = "",
+        repoDigests: [String] = [], composeDir: String = "", composeService: String = "", imageStale: Bool = false
+    ) {
         self.id = id; self.name = name; self.image = image
         self.state = state; self.status = status; self.ports = ports
+        self.imageId = imageId; self.imageCreated = imageCreated
+        self.repoDigests = repoDigests; self.composeDir = composeDir
+        self.composeService = composeService; self.imageStale = imageStale
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, image, state, status, ports }
+    enum CodingKeys: String, CodingKey {
+        case id, name, image, state, status, ports
+        case imageId, imageCreated, repoDigests, composeDir, composeService, imageStale
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeString(.id); name = c.decodeString(.name); image = c.decodeString(.image)
         state = c.decodeString(.state); status = c.decodeString(.status); ports = c.decodeString(.ports)
+        imageId = c.decodeString(.imageId); imageCreated = c.decodeString(.imageCreated)
+        repoDigests = c.decodeArray(.repoDigests)
+        composeDir = c.decodeString(.composeDir); composeService = c.decodeString(.composeService)
+        imageStale = c.decodeBool(.imageStale)
+    }
+}
+
+struct DockerContainerUpdateStatus: Codable, Identifiable, Equatable, Hashable, Sendable {
+    var id: String { containerId.isEmpty ? "\(containerName)-\(image)" : containerId }
+    var containerId: String
+    var containerName: String
+    var image: String
+    var composeDir: String
+    var composeService: String
+    var localImageId: String
+    var localCreated: String
+    var remoteDigest: String
+    var remoteCreated: String
+    var hasUpdate: Bool
+    var localTagNewer: Bool
+    var checkError: String
+
+    init(
+        containerId: String = "", containerName: String = "", image: String = "",
+        composeDir: String = "", composeService: String = "", localImageId: String = "",
+        localCreated: String = "", remoteDigest: String = "", remoteCreated: String = "",
+        hasUpdate: Bool = false, localTagNewer: Bool = false, checkError: String = ""
+    ) {
+        self.containerId = containerId; self.containerName = containerName; self.image = image
+        self.composeDir = composeDir; self.composeService = composeService; self.localImageId = localImageId
+        self.localCreated = localCreated; self.remoteDigest = remoteDigest; self.remoteCreated = remoteCreated
+        self.hasUpdate = hasUpdate; self.localTagNewer = localTagNewer; self.checkError = checkError
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case containerId, containerName, image, composeDir, composeService
+        case localImageId, localCreated, remoteDigest, remoteCreated, hasUpdate, localTagNewer, checkError
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        containerId = c.decodeString(.containerId); containerName = c.decodeString(.containerName)
+        image = c.decodeString(.image); composeDir = c.decodeString(.composeDir)
+        composeService = c.decodeString(.composeService); localImageId = c.decodeString(.localImageId)
+        localCreated = c.decodeString(.localCreated); remoteDigest = c.decodeString(.remoteDigest)
+        remoteCreated = c.decodeString(.remoteCreated); hasUpdate = c.decodeBool(.hasUpdate)
+        localTagNewer = c.decodeBool(.localTagNewer); checkError = c.decodeString(.checkError)
+    }
+}
+
+struct DockerUpdateSummary: Codable, Equatable, Hashable, Sendable {
+    var sessionId: String
+    var serverId: String
+    var dockerAvailable: Bool
+    var totalChecked: Int
+    var updatableCount: Int
+    var checkedAt: String
+    var items: [DockerContainerUpdateStatus]
+
+    init(
+        sessionId: String = "", serverId: String = "", dockerAvailable: Bool = false,
+        totalChecked: Int = 0, updatableCount: Int = 0, checkedAt: String = "",
+        items: [DockerContainerUpdateStatus] = []
+    ) {
+        self.sessionId = sessionId; self.serverId = serverId; self.dockerAvailable = dockerAvailable
+        self.totalChecked = totalChecked; self.updatableCount = updatableCount
+        self.checkedAt = checkedAt; self.items = items
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId, serverId, dockerAvailable, totalChecked, updatableCount, checkedAt, items
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = c.decodeString(.sessionId); serverId = c.decodeString(.serverId)
+        dockerAvailable = c.decodeBool(.dockerAvailable)
+        totalChecked = c.decodeInt(.totalChecked); updatableCount = c.decodeInt(.updatableCount)
+        checkedAt = c.decodeString(.checkedAt); items = c.decodeArray(.items)
     }
 }
 

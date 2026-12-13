@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct ExtraKeysBarView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    var collapsed: Bool = false
+    var onToggleCollapse: (() -> Void)? = nil
     let onSendArrow: (CursorDir) -> Void
     let onSendKey: (TerminalSpecialKey) -> Void
     let onSendText: (String) -> Void
@@ -23,55 +27,86 @@ struct ExtraKeysBarView: View {
     ]
 
     var body: some View {
-        HStack(spacing: 5) {
-            ForEach(compactKeys) { key in
-                Button {
-                    AgHaptics.selectionTick()
-                    if let dir = key.arrow {
-                        onSendArrow(dir)
-                    } else if let special = key.specialKey {
-                        onSendKey(special)
-                    } else {
-                        onSendText(key.text)
+        if collapsed && horizontalSizeClass == .regular, let onToggleCollapse {
+            HStack {
+                Spacer()
+                Button(action: onToggleCollapse) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "keyboard.chevron.compact.up")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("扩展键")
+                            .font(.system(size: 11, weight: .medium))
                     }
-                } label: {
-                    Text(key.label)
-                        .font(AgFont.mono(key.arrow != nil ? 14.5 : 12, weight: (key.arrow != nil || key.label == "/") ? .bold : .medium))
-                        .foregroundColor(AgPalette.textPrimary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 34)
-                        .background {
-                            if AgPalette.currentSkin.isGlass {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(.ultraThinMaterial)
-                                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.white.opacity(0.36)))
-                            } else {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(AgPalette.cardElevated)
-                            }
-                        }
-                        .overlay {
-                            if AgPalette.currentSkin.isGlass {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1)
-                            } else {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .strokeBorder(AgPalette.border, lineWidth: 1)
-                            }
-                        }
+                    .foregroundColor(AgPalette.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(AgPalette.cardElevated)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(AgPalette.border, lineWidth: 1)
+                    )
                 }
                 .buttonStyle(.plain)
             }
-        }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
-        .background {
-            if AgPalette.currentSkin.isGlass {
-                Rectangle().fill(.ultraThinMaterial).overlay(Color.white.opacity(0.28))
-            } else {
-                AgPalette.surface
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(AgPalette.surface)
+        } else {
+            HStack(spacing: 5) {
+                ForEach(compactKeys) { key in
+                    Button {
+                        AgHaptics.selectionTick()
+                        if let dir = key.arrow {
+                            onSendArrow(dir)
+                        } else if let special = key.specialKey {
+                            onSendKey(special)
+                        } else {
+                            onSendText(key.text)
+                        }
+                    } label: {
+                        Text(key.label)
+                            .font(AgFont.mono(key.arrow != nil ? 14.5 : 12, weight: (key.arrow != nil || key.label == "/") ? .bold : .medium))
+                            .foregroundColor(AgPalette.textPrimary)
+                            .lineLimit(1)
+                            .frame(maxWidth: horizontalSizeClass == .regular ? 72 : .infinity)
+                            .frame(height: 34)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(AgPalette.cardElevated)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(AgPalette.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if horizontalSizeClass == .regular, let onToggleCollapse {
+                    Spacer(minLength: 4)
+                    Button(action: onToggleCollapse) {
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(AgPalette.textMuted)
+                            .frame(width: 32, height: 34)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(AgPalette.card)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(AgPalette.border, lineWidth: 1)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(AgPalette.surface)
         }
     }
 }

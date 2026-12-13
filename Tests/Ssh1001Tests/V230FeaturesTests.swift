@@ -2,24 +2,24 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class V230FeaturesTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-v230-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v230-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await GravityCoreBridge.shared.initialize(
+        let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v230-\(tag)",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -30,9 +30,9 @@ final class V230FeaturesTests: XCTestCase {
     @MainActor
     func testVersion230EightChipAutocompleteAndTwoCharCategoryBadges() async throws {
         let app = try await makeCoordinator(tag: "ac8", keyByte: "f1")
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.5.4")
-        XCTAssertEqual(SettingsStore.buildNumber, 20504)
-        XCTAssertEqual(app.settings.appVersion, "2.5.4")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.8")
+        XCTAssertEqual(SettingsStore.buildNumber, 20708)
+        XCTAssertEqual(app.settings.appVersion, "2.7.8")
 
         let tenItems = (1...10).map { idx in
             CompletionItem(
@@ -301,14 +301,14 @@ final class V230FeaturesTests: XCTestCase {
         let cfgData = try JSONEncoder().encode(serverCfg)
         let decodedCfg = try JSONDecoder().decode(SetipServerConfig.self, from: cfgData)
         XCTAssertEqual(decodedCfg, serverCfg)
-        XCTAssertEqual(SetipProvinceInfo.defaultCatalog.count, 34)
+        XCTAssertEqual(SetipProvinceInfo.defaultCatalog.count, 31)
         XCTAssertEqual(SetipProvinceInfo.displayRegions("gd,gx"), "广东、广西")
-        XCTAssertEqual(SetipProvinceInfo.displayRegions("china"), "全国除港澳台")
+        XCTAssertEqual(SetipProvinceInfo.displayRegions("china"), "全国")
         XCTAssertEqual(SetipProvinceInfo.displayRegions("cn"), "全国")
 
         // 2. Live Go Core / Stub RPC persistence for setipGetCacheStatus, setipSaveCombo, setipDeleteCombo, setipSaveServerConfig
         let initialCache: SetipListCacheStatus = try await app.core.callEmpty("setipGetCacheStatus")
-        XCTAssertEqual(initialCache.provinces.count, 34)
+        XCTAssertEqual(initialCache.provinces.count, 31)
 
         let savedComboOpt = await app.ops.saveSetipCombo(name: "华南组合", regions: ["广西", "440000"])
         let savedCombo = try XCTUnwrap(savedComboOpt)

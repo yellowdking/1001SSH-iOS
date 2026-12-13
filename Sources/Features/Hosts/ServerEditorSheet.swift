@@ -85,45 +85,47 @@ struct ServerEditorSheet: View {
                     .overlay(AgPalette.border)
 
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        switch selectedTab {
-                        case .basic:
-                            ServerBasicTabView(
-                                draft: $draft,
-                                portText: $portText,
-                                keys: keys.sshKeys,
-                                hasSavedPassword: hasSavedMainPassword,
-                                onFieldChanged: clearBanner
-                            )
-                        case .proxy:
-                            ServerProxyTabView(
-                                draft: $draft,
-                                proxyPortText: $proxyPortText,
-                                hasSavedPassword: hasSavedProxyPassword,
-                                onFieldChanged: clearBanner
-                            )
-                        case .jump:
-                            ServerJumpTabView(
-                                draft: $draft,
-                                jumpPortText: $jumpPortText,
-                                allServers: hosts.servers,
-                                keys: keys.sshKeys,
-                                hasSavedPassword: hasSavedJumpPassword,
-                                onFieldChanged: clearBanner
-                            )
-                        case .advanced:
-                            ServerAdvancedTabView(
-                                draft: $draft,
-                                timeoutText: $timeoutText,
-                                keepAliveText: $keepAliveText,
-                                onFieldChanged: clearBanner,
-                                onClearFingerprint: clearHostFingerprint
-                            )
+                    AgReadableContainer(maxWidth: 720) {
+                        VStack(alignment: .leading, spacing: 14) {
+                            switch selectedTab {
+                            case .basic:
+                                ServerBasicTabView(
+                                    draft: $draft,
+                                    portText: $portText,
+                                    keys: keys.sshKeys,
+                                    hasSavedPassword: hasSavedMainPassword,
+                                    onFieldChanged: clearBanner
+                                )
+                            case .proxy:
+                                ServerProxyTabView(
+                                    draft: $draft,
+                                    proxyPortText: $proxyPortText,
+                                    hasSavedPassword: hasSavedProxyPassword,
+                                    onFieldChanged: clearBanner
+                                )
+                            case .jump:
+                                ServerJumpTabView(
+                                    draft: $draft,
+                                    jumpPortText: $jumpPortText,
+                                    allServers: hosts.servers,
+                                    keys: keys.sshKeys,
+                                    hasSavedPassword: hasSavedJumpPassword,
+                                    onFieldChanged: clearBanner
+                                )
+                            case .advanced:
+                                ServerAdvancedTabView(
+                                    draft: $draft,
+                                    timeoutText: $timeoutText,
+                                    keepAliveText: $keepAliveText,
+                                    onFieldChanged: clearBanner,
+                                    onClearFingerprint: clearHostFingerprint
+                                )
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 14)
+                        .padding(.bottom, 22)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 14)
-                    .padding(.bottom, 22)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .background(AgPalette.bg)
@@ -176,6 +178,7 @@ struct ServerEditorSheet: View {
                 Text("当前配置尚未保存，确定放弃更改？")
             }
         }
+        .agAdaptiveSheet(wide: true)
     }
 
     private var bottomActionSection: some View {

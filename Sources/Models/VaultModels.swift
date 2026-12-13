@@ -66,13 +66,24 @@ enum TouchSensitivity: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
+enum ToastLevel: String, Equatable, Sendable {
+    case info, warning, error
+}
+
 struct ToastMessage: Identifiable, Equatable, Sendable {
     let id: UUID
     let text: String
-    let isError: Bool
+    let level: ToastLevel
+
+    var isError: Bool { level == .error }
+    var isWarning: Bool { level == .warning }
+
+    init(id: UUID = UUID(), text: String, level: ToastLevel) {
+        self.id = id; self.text = text; self.level = level
+    }
 
     init(id: UUID = UUID(), text: String, isError: Bool = false) {
-        self.id = id; self.text = text; self.isError = isError
+        self.id = id; self.text = text; self.level = isError ? .error : .info
     }
 }
 
@@ -261,6 +272,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     var autoOpenSftp: Bool
     var terminalFontFamily: String
     var terminalFontSize: Int
+    var scrollbackLines: Int
     var defaultKeepAliveSeconds: Int
     var maxHistoryEntries: Int
     var recordCommands: Bool
@@ -270,6 +282,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     var keywordHighlightEnabled: Bool
     var autoSwitchEnglishIme: Bool
     var checkUpdatesOnStartup: Bool
+    var autoLockMinutes: Int
     var syncRelayUrl: String
     var appProxyEnabled: Bool
     var appProxyType: String
@@ -279,13 +292,14 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     var appProxyPassword: String
 
     init(
-        theme: String = "dark",
+        theme: String = "jade_ice",
         autocompleteEnabled: Bool = true, autocompleteFromHistory: Bool = true, autoOpenSftp: Bool = false,
         terminalFontFamily: String = "Menlo, SF Mono, PingFang SC, monospace", terminalFontSize: Int = 14,
+        scrollbackLines: Int = 2000,
         defaultKeepAliveSeconds: Int = 30, maxHistoryEntries: Int = 2000, recordCommands: Bool = true,
         monitorBarEnabled: Bool = true, sftpFollowTerminal: Bool = true, pasteGuardEnabled: Bool = true,
         keywordHighlightEnabled: Bool = true, autoSwitchEnglishIme: Bool = false,
-        checkUpdatesOnStartup: Bool = true, syncRelayUrl: String = "",
+        checkUpdatesOnStartup: Bool = true, autoLockMinutes: Int = 0, syncRelayUrl: String = "",
         appProxyEnabled: Bool = false, appProxyType: String = "http",
         appProxyHost: String = "", appProxyPort: Int = 0,
         appProxyUsername: String = "", appProxyPassword: String = ""
@@ -293,11 +307,13 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.theme = AgSkin.from(theme).rawValue
         self.autocompleteEnabled = autocompleteEnabled; self.autocompleteFromHistory = autocompleteFromHistory
         self.autoOpenSftp = autoOpenSftp; self.terminalFontFamily = terminalFontFamily
-        self.terminalFontSize = terminalFontSize; self.defaultKeepAliveSeconds = defaultKeepAliveSeconds
+        self.terminalFontSize = terminalFontSize; self.scrollbackLines = max(100, min(20000, scrollbackLines))
+        self.defaultKeepAliveSeconds = defaultKeepAliveSeconds
         self.maxHistoryEntries = maxHistoryEntries; self.recordCommands = recordCommands
         self.monitorBarEnabled = monitorBarEnabled; self.sftpFollowTerminal = sftpFollowTerminal
         self.pasteGuardEnabled = pasteGuardEnabled; self.keywordHighlightEnabled = keywordHighlightEnabled
         self.autoSwitchEnglishIme = autoSwitchEnglishIme; self.checkUpdatesOnStartup = checkUpdatesOnStartup
+        self.autoLockMinutes = max(0, autoLockMinutes)
         self.syncRelayUrl = syncRelayUrl
         self.appProxyEnabled = appProxyEnabled
         self.appProxyType = appProxyType
@@ -310,20 +326,21 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     enum CodingKeys: String, CodingKey {
         case theme
         case autocompleteEnabled, autocompleteFromHistory, autoOpenSftp, terminalFontFamily
-        case terminalFontSize, defaultKeepAliveSeconds, maxHistoryEntries, recordCommands
+        case terminalFontSize, scrollbackLines, defaultKeepAliveSeconds, maxHistoryEntries, recordCommands
         case monitorBarEnabled, sftpFollowTerminal, pasteGuardEnabled, keywordHighlightEnabled
-        case autoSwitchEnglishIme, checkUpdatesOnStartup, syncRelayUrl
+        case autoSwitchEnglishIme, checkUpdatesOnStartup, autoLockMinutes, syncRelayUrl
         case appProxyEnabled, appProxyType, appProxyHost, appProxyPort, appProxyUsername, appProxyPassword
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        theme = AgSkin.from(c.decodeString(.theme, default: "dark")).rawValue
+        theme = AgSkin.from(c.decodeString(.theme, default: "jade_ice")).rawValue
         autocompleteEnabled = c.decodeBool(.autocompleteEnabled, default: true)
         autocompleteFromHistory = c.decodeBool(.autocompleteFromHistory, default: true)
         autoOpenSftp = c.decodeBool(.autoOpenSftp, default: false)
         terminalFontFamily = c.decodeString(.terminalFontFamily, default: "Menlo, SF Mono, PingFang SC, monospace")
-        terminalFontSize = min(22, max(10, c.decodeInt(.terminalFontSize, default: 14)))
+        terminalFontSize = min(26, max(10, c.decodeInt(.terminalFontSize, default: 14)))
+        scrollbackLines = max(100, min(20000, c.decodeInt(.scrollbackLines, default: 2000)))
         defaultKeepAliveSeconds = c.decodeInt(.defaultKeepAliveSeconds, default: 30)
         maxHistoryEntries = c.decodeInt(.maxHistoryEntries, default: 2000)
         recordCommands = c.decodeBool(.recordCommands, default: true)
@@ -333,6 +350,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         keywordHighlightEnabled = c.decodeBool(.keywordHighlightEnabled, default: true)
         autoSwitchEnglishIme = c.decodeBool(.autoSwitchEnglishIme, default: false)
         checkUpdatesOnStartup = c.decodeBool(.checkUpdatesOnStartup, default: true)
+        autoLockMinutes = max(0, c.decodeInt(.autoLockMinutes, default: 0))
         syncRelayUrl = c.decodeString(.syncRelayUrl)
         appProxyEnabled = c.decodeBool(.appProxyEnabled, default: false)
         let rawProxyType = c.decodeString(.appProxyType, default: "http").lowercased().trimmingCharacters(in: .whitespacesAndNewlines)

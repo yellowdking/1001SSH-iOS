@@ -156,7 +156,7 @@ struct OpsProxyTabView: View {
     private var downloadScriptCard: some View {
         AgCard(padding: 12) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("拉取脚本 / 文件")
+                Text("拉取文件")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(AgPalette.textPrimary)
 
@@ -180,7 +180,7 @@ struct OpsProxyTabView: View {
                     Text("保存路径")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(AgPalette.textSecondary)
-                    TextField("留空保存至当前目录 / 临时脚本", text: $destPath)
+                    TextField("保存路径", text: $destPath)
                         .font(AgFont.mono(13.5))
                         .foregroundColor(AgPalette.textPrimary)
                         .textInputAutocapitalization(.never)
@@ -192,10 +192,10 @@ struct OpsProxyTabView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("执行参数（可选）")
+                    Text("执行参数")
                         .font(.system(size: 12.5, weight: .medium))
                         .foregroundColor(AgPalette.textSecondary)
-                    TextField("执行参数（可选）", text: $scriptArgs)
+                    TextField("执行参数", text: $scriptArgs)
                         .font(AgFont.mono(13.5))
                         .foregroundColor(AgPalette.textPrimary)
                         .textInputAutocapitalization(.never)

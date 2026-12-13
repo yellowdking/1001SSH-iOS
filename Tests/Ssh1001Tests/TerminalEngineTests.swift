@@ -1,7 +1,7 @@
 import Foundation
 import UIKit
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class TerminalEngineTests: XCTestCase {
 

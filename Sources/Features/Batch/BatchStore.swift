@@ -11,11 +11,11 @@ final class BatchStore: ObservableObject {
     @Published var results: [BatchExecResult] = []
     @Published var isExecuting: Bool = false
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
         self.core = core
         self.lock = lock
         self.toast = toast

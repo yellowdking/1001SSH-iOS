@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-private enum OpsTab: Int, Hashable {
+enum OpsTab: Int, Hashable {
     case ports = 0
     case processes = 1
     case containers = 2
@@ -20,15 +20,31 @@ struct OpsDrawerSheet: View {
     @EnvironmentObject private var ops: OpsStore
     @EnvironmentObject private var toast: ToastCenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     let session: SessionInfo
+    let initialTab: OpsTab
 
-    @State private var selectedTab: OpsTab = .ports
+    @State private var selectedTab: OpsTab
     @State private var searchText: String = ""
     @State private var proxyPullImageDraft: String = ""
     @State private var killingProcess: ProcessItem?
     @State private var logsItem: ContainerLogsItem?
     @State private var loadingLogsId: String?
+
+    init(session: SessionInfo, initialTab: OpsTab = .ports) {
+        self.session = session
+        self.initialTab = initialTab
+        self._selectedTab = State(initialValue: initialTab)
+    }
+
+    private var isRegularWidth: Bool {
+        horizontalSizeClass == .regular
+    }
+
+    private var twoColumnGrid: [GridItem] {
+        [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    }
 
     private var snap: OpsSnapshot {
         ops.snapshot(for: session.sessionId)
@@ -149,6 +165,7 @@ struct OpsDrawerSheet: View {
                                 _ = try? await app.terminal.sessionProxyGetStatus(sessionId: session.sessionId)
                             } else {
                                 await ops.inspect(sessionId: session.sessionId, section: "all")
+                                await ops.checkDockerUpdates(sessionId: session.sessionId, force: selectedTab == .containers)
                             }
                         }
                     } label: {
@@ -167,6 +184,12 @@ struct OpsDrawerSheet: View {
             }
             .task(id: session.sessionId) {
                 await ops.inspect(sessionId: session.sessionId, section: "all")
+                await ops.checkDockerUpdates(sessionId: session.sessionId, force: false)
+            }
+            .onChange(of: selectedTab) { newTab in
+                if newTab == .containers {
+                    Task { await ops.checkDockerUpdates(sessionId: session.sessionId, force: false) }
+                }
             }
             .alert(
                 "结束进程",
@@ -196,8 +219,10 @@ struct OpsDrawerSheet: View {
                     toast.show("已复制")
                 }
                 .injectStores(app)
+                .agAdaptiveSheet(wide: true)
             }
         }
+        .agAdaptiveSheet(wide: true)
     }
 
     @ViewBuilder
@@ -222,89 +247,233 @@ struct OpsDrawerSheet: View {
         case .containers:
             containersTabContent
         case .setip:
-            OpsSetipTabView(session: session)
+            AgReadableContainer(maxWidth: 820) {
+                OpsSetipTabView(session: session)
+            }
         case .proxy:
-            OpsProxyTabView(session: session, onDismissSheet: { dismiss() })
+            AgReadableContainer(maxWidth: 820) {
+                OpsProxyTabView(session: session, onDismissSheet: { dismiss() })
+            }
         }
     }
 
     private var containersTabContent: some View {
-        ScrollView {
-            LazyVStack(spacing: 9) {
-                proxyPullBarCard
+        let summary = ops.dockerUpdatesBySession[session.sessionId]
+        let checkingUpdates = ops.checkingDockerUpdatesSessions.contains(session.sessionId)
+        let postWarning = (ops.dockerPostUpdateWarningBySession[session.sessionId] ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
 
-                if let prog = ops.proxyPullProgressBySession[session.sessionId], !prog.done {
-                    HStack(spacing: 8) {
+        return ScrollView {
+            AgReadableContainer(maxWidth: 960) {
+                VStack(spacing: 10) {
+                    imagePullBarCard
+
+                    if let summary, summary.dockerAvailable, summary.totalChecked > 0 {
+                        dockerUpdateSummaryCard(summary: summary, isChecking: checkingUpdates)
+                    }
+
+                    if !postWarning.isEmpty {
+                        dockerPostUpdateWarningCard(warning: postWarning)
+                    }
+
+                    if let prog = ops.proxyPullProgressBySession[session.sessionId], !prog.done {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: AgPalette.cyan))
+                                .scaleEffect(0.75)
+                            Text(prog.message.isEmpty ? "拉取镜像 \(prog.percent)%" : prog.message)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundColor(AgPalette.cyan)
+                                .lineLimit(1)
+                            Spacer()
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(AgPalette.card)
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .strokeBorder(AgPalette.cyan.opacity(0.35), lineWidth: 1)
+                        )
+                    }
+
+                    if isLoading && snap.containers.isEmpty {
                         ProgressView()
                             .progressViewStyle(CircularProgressViewStyle(tint: AgPalette.cyan))
-                            .scaleEffect(0.75)
-                        Text(prog.message.isEmpty ? "拉取镜像 \(prog.percent)%" : prog.message)
-                            .font(.system(size: 12.5, weight: .medium))
-                            .foregroundColor(AgPalette.cyan)
-                            .lineLimit(1)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(AgPalette.card)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(AgPalette.cyan.opacity(0.35), lineWidth: 1)
-                    )
-                }
-
-                if isLoading && snap.containers.isEmpty {
-                    ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: AgPalette.cyan))
-                        .padding(.top, 36)
-                } else if filteredContainers.isEmpty {
-                    AgEmptyState(
-                        icon: "shippingbox",
-                        title: snap.containers.isEmpty ? (snap.dockerAvailable ? "暂无容器" : "未检测到容器") : "无匹配项"
-                    )
-                } else {
-                    ForEach(filteredContainers) { item in
-                        containerRow(item)
+                            .padding(.top, 36)
+                    } else if filteredContainers.isEmpty {
+                        AgEmptyState(
+                            icon: "shippingbox",
+                            title: snap.containers.isEmpty ? (snap.dockerAvailable ? "暂无容器" : "未检测到容器") : "无匹配项"
+                        )
+                    } else if isRegularWidth {
+                        LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+                            ForEach(filteredContainers) { item in
+                                containerRow(item)
+                            }
+                        }
+                    } else {
+                        LazyVStack(spacing: 9) {
+                            ForEach(filteredContainers) { item in
+                                containerRow(item)
+                            }
+                        }
                     }
                 }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 24)
         }
         .refreshable {
             await ops.inspect(sessionId: session.sessionId, section: "all")
+            await ops.checkDockerUpdates(sessionId: session.sessionId, force: false)
         }
     }
 
-    private var proxyPullBarCard: some View {
-        let isPullingCustom = ops.proxyPullingKeys.contains(customImagePullKey)
+    private var imagePullBarCard: some View {
+        let isPullBusy = ops.isPullBusy(for: session.sessionId)
+        let targetImage = proxyPullImageDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         return AgCard(padding: 10) {
             HStack(spacing: 8) {
                 AgTextField(
                     label: "",
-                    placeholder: "镜像名称",
+                    placeholder: "输入镜像名",
                     text: $proxyPullImageDraft,
                     monospaced: true,
                     keyboard: .asciiCapable
                 )
 
                 AgSecondaryButton(
-                    title: "代理拉取",
-                    tint: AgPalette.cyan,
-                    isLoading: isPullingCustom
+                    title: "直接拉取",
+                    tint: AgPalette.textPrimary
                 ) {
-                    let targetImage = proxyPullImageDraft
                     Task {
-                        if await ops.proxyPullImage(sessionId: session.sessionId, image: targetImage, key: customImagePullKey) {
+                        if await ops.directPullImage(
+                            sessionId: session.sessionId,
+                            image: targetImage,
+                            key: customImagePullKey
+                        ) {
                             proxyPullImageDraft = ""
                         }
                     }
                 }
-                .frame(width: 96)
+                .frame(width: 84)
+                .disabled(isPullBusy || targetImage.isEmpty)
+
+                AgSecondaryButton(
+                    title: "代理拉取",
+                    tint: AgPalette.cyan
+                ) {
+                    Task {
+                        if await ops.proxyPullImage(
+                            sessionId: session.sessionId,
+                            image: targetImage,
+                            key: customImagePullKey
+                        ) {
+                            proxyPullImageDraft = ""
+                        }
+                    }
+                }
+                .frame(width: 84)
+                .disabled(isPullBusy || targetImage.isEmpty)
+            }
+        }
+    }
+
+    private func dockerUpdateSummaryCard(summary: DockerUpdateSummary, isChecking: Bool) -> some View {
+        let isPullBusy = ops.isPullBusy(for: session.sessionId)
+        let hasUpdates = summary.updatableCount > 0
+        let accent = hasUpdates ? AgPalette.amber : AgPalette.green
+
+        return AgCard(borderColor: accent.opacity(0.45), padding: 11) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    Circle()
+                        .fill(accent)
+                        .frame(width: 8, height: 8)
+                    Text(
+                        hasUpdates
+                            ? "发现 \(summary.updatableCount) 个镜像可更新"
+                            : "全部 \(summary.totalChecked) 个容器均为最新镜像"
+                    )
+                    .font(.system(size: 13.5, weight: .semibold))
+                    .foregroundColor(AgPalette.textPrimary)
+
+                    Spacer()
+
+                    Button {
+                        Task { await ops.checkDockerUpdates(sessionId: session.sessionId, force: true) }
+                    } label: {
+                        if isChecking {
+                            ProgressView()
+                                .progressViewStyle(CircularProgressViewStyle(tint: AgPalette.cyan))
+                                .scaleEffect(0.75)
+                        } else {
+                            Text("重新检查")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(AgPalette.cyan)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isChecking || isPullBusy)
+                }
+
+                if hasUpdates {
+                    HStack(spacing: 8) {
+                        AgSecondaryButton(
+                            title: "直接全部更新",
+                            tint: AgPalette.textPrimary
+                        ) {
+                            Task { await ops.updateAllDockerImages(sessionId: session.sessionId, mode: "direct") }
+                        }
+                        .disabled(isPullBusy)
+
+                        AgSecondaryButton(
+                            title: "代理全部更新",
+                            tint: AgPalette.cyan
+                        ) {
+                            Task { await ops.updateAllDockerImages(sessionId: session.sessionId, mode: "proxy") }
+                        }
+                        .disabled(isPullBusy)
+                    }
+                }
+            }
+        }
+    }
+
+    private func dockerPostUpdateWarningCard(warning: String) -> some View {
+        AgCard(borderColor: AgPalette.amber.opacity(0.6), padding: 11) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14))
+                    .foregroundColor(AgPalette.amber)
+                    .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("升级后巡检提醒")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(AgPalette.amber)
+                    Text(warning)
+                        .font(.system(size: 12))
+                        .foregroundColor(AgPalette.textPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    ops.dismissDockerWarning(sessionId: session.sessionId)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(AgPalette.textMuted)
+                        .frame(width: 24, height: 24)
+                }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -322,12 +491,22 @@ struct OpsDrawerSheet: View {
         @ViewBuilder row: @escaping (Item) -> Row
     ) -> some View {
         ScrollView {
-            LazyVStack(spacing: 9) {
-                ForEach(items) { row($0) }
+            AgReadableContainer(maxWidth: 960) {
+                Group {
+                    if isRegularWidth {
+                        LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+                            ForEach(items) { row($0) }
+                        }
+                    } else {
+                        LazyVStack(spacing: 9) {
+                            ForEach(items) { row($0) }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 24)
         }
         .refreshable {
             await ops.inspect(sessionId: session.sessionId, section: "all")
@@ -390,11 +569,40 @@ struct OpsDrawerSheet: View {
         }
     }
 
+    private func diffToneColor(_ tone: DockerDiffTone) -> Color {
+        switch tone {
+        case .amber: return AgPalette.amber
+        case .cyan: return AgPalette.cyan
+        case .emerald: return AgPalette.green
+        case .neutral: return AgPalette.textMuted
+        }
+    }
+
     private func containerRow(_ item: DockerContainerItem) -> some View {
         let pullKey = "\(session.sessionId)|\(item.id)"
-        let proxyPulling = ops.proxyPullingKeys.contains(pullKey)
-        let busy = ops.busyContainerIds.contains(item.id) || proxyPulling
+        let pullBusy = ops.isPullBusy(for: session.sessionId)
+        let busy = ops.busyContainerIds.contains(item.id) || pullBusy
         let running = item.isRunning
+        let upd = ops.dockerUpdatesBySession[session.sessionId]?.items.first { status in
+            (!item.id.isEmpty && status.containerId == item.id) ||
+                (!item.name.isEmpty && status.containerName == item.name)
+        }
+        let preferredImage = DockerFormat.pickPreferredDockerImage(itemImage: item.image, updateImage: upd?.image)
+        let displayImage = DockerFormat.formatDockerImageName(preferredImage)
+        let effectiveComposeDir = item.composeDir.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (upd?.composeDir ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            : item.composeDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        let localCreated = (upd?.localCreated ?? "").isEmpty ? item.imageCreated : (upd?.localCreated ?? "")
+        let diff = DockerFormat.formatDockerVersionDiff(
+            imageStale: item.imageStale,
+            localCreated: localCreated,
+            remoteCreated: upd?.remoteCreated,
+            hasUpdate: upd?.hasUpdate ?? false,
+            localTagNewer: upd?.localTagNewer ?? false,
+            checkError: upd?.checkError,
+            checked: upd != nil
+        )
+
         return AgCard(padding: 12) {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(spacing: 8) {
@@ -406,6 +614,9 @@ struct OpsDrawerSheet: View {
                         text: running ? "运行中" : "已停止",
                         color: running ? AgPalette.green : AgPalette.textMuted
                     )
+                    if !diff.label.isEmpty {
+                        AgBadge(text: diff.label, color: diffToneColor(diff.tone))
+                    }
                     Spacer(minLength: 4)
                     if busy {
                         ProgressView()
@@ -414,10 +625,17 @@ struct OpsDrawerSheet: View {
                     }
                 }
 
-                if !item.image.isEmpty {
-                    Text(item.image)
+                if !displayImage.isEmpty {
+                    Text(displayImage)
                         .font(AgFont.mono(12))
                         .foregroundColor(AgPalette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                if !diff.detail.isEmpty {
+                    Text(diff.detail)
+                        .font(.system(size: 11.5))
+                        .foregroundColor(diffToneColor(diff.tone))
                         .lineLimit(1)
                 }
                 if !item.ports.isEmpty {
@@ -459,12 +677,30 @@ struct OpsDrawerSheet: View {
                     .buttonStyle(.plain)
                     .disabled(busy)
 
-                    if !item.image.isEmpty {
+                    if !preferredImage.isEmpty || !effectiveComposeDir.isEmpty {
+                        Button {
+                            Task {
+                                await ops.directPullImage(
+                                    sessionId: session.sessionId,
+                                    image: preferredImage,
+                                    composeDir: effectiveComposeDir,
+                                    key: pullKey
+                                )
+                            }
+                        } label: {
+                            Text("直接更新")
+                                .font(.system(size: 12.5, weight: .semibold))
+                                .foregroundColor(AgPalette.textPrimary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(busy)
+
                         Button {
                             Task {
                                 await ops.proxyPullImage(
                                     sessionId: session.sessionId,
-                                    image: item.image,
+                                    image: preferredImage,
+                                    composeDir: effectiveComposeDir,
                                     key: pullKey
                                 )
                             }

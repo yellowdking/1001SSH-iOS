@@ -5,6 +5,11 @@ private struct GenerateKeyPayload: Codable, Sendable { let name: String; let alg
 private struct ImportKeyPayload: Codable, Sendable { let name: String; let pemContent: String; let passphrase: String; let comment: String }
 
 struct RenameKeyPayload: Codable, Sendable { let id: String; let name: String }
+struct UnlockKeyToPasswordPayload: Codable, Sendable {
+    let keyId: String
+    let serverIds: [String]
+    let password: String
+}
 struct DeployKeyPayload: Codable, Sendable {
     let keyId: String
     let serverIds: [String]
@@ -20,13 +25,13 @@ struct DeployKeyPayload: Codable, Sendable {
 final class KeysStore: ObservableObject {
     @Published var sshKeys: [SSHKeyMeta] = []
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
     private let hosts: HostsStore
     private let settings: SettingsStore
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter, hosts: HostsStore, settings: SettingsStore) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, hosts: HostsStore, settings: SettingsStore) {
         self.core = core
         self.lock = lock
         self.toast = toast
@@ -86,6 +91,19 @@ final class KeysStore: ObservableObject {
             await hosts.refresh()
             toast.show("密钥已删除")
         } catch { toast.show(error.localizedDescription, isError: true) }
+    }
+
+    func unlockSSHKeyToPassword(keyId: String, serverIds: [String], password: String) async -> [KeyDeployResult] {
+        do {
+            let payload = UnlockKeyToPasswordPayload(keyId: keyId, serverIds: serverIds, password: password)
+            let results: [KeyDeployResult] = try await core.call("unlockSSHKeyToPassword", payload)
+            await refresh()
+            await hosts.refresh()
+            return results
+        } catch {
+            toast.show(error.localizedDescription, isError: true)
+            return []
+        }
     }
 
     func deployKey(keyId: String, serverIds: [String], newPort: Int = 0, clearOldKeys: Bool = false) async -> [KeyDeployResult] {

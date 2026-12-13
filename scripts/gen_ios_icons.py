@@ -1,10 +1,36 @@
 #!/usr/bin/env python3
-"""Generates Resources/Assets.xcassets (1024x1024 opaque iOS AppIcon + AccentColor) using Python stdlib only."""
+"""Generates Resources/Assets.xcassets (1024x1024 opaque Jade Ice wavy >_ iOS AppIcon + AccentColor) using Python stdlib only."""
+from __future__ import annotations
+
 import json
 import math
 import os
 import struct
 import zlib
+
+# Exact 0..100 vector paths matching Desktop & Android 1001SSH brand icon:
+# Outer wavy rounded quadrilateral
+OUTER_CUBICS = (
+    ((27.0, 15.0), (42.0, 11.0), (58.0, 19.0), (74.0, 15.0)),
+    ((74.0, 15.0), (84.0, 13.0), (89.0, 20.0), (87.0, 31.0)),
+    ((87.0, 31.0), (84.0, 46.0), (90.0, 59.0), (86.0, 73.0)),
+    ((86.0, 73.0), (84.0, 83.0), (77.0, 88.0), (66.0, 86.0)),
+    ((66.0, 86.0), (52.0, 83.0), (39.0, 89.0), (25.0, 85.0)),
+    ((25.0, 85.0), (15.0, 83.0), (11.0, 76.0), (13.0, 65.0)),
+    ((13.0, 65.0), (16.0, 51.0), (10.0, 38.0), (14.0, 26.0)),
+    ((14.0, 26.0), (16.0, 18.0), (20.0, 16.0), (27.0, 15.0)),
+)
+
+# Inner > prompt
+CHEVRON_QUADS = (
+    ((31.0, 39.0), (41.0, 45.0), (48.0, 51.0)),
+    ((48.0, 51.0), (40.0, 57.0), (31.0, 64.0)),
+)
+
+# Inner _ underscore
+UNDERSCORE_QUADS = (
+    ((54.0, 64.0), (62.0, 62.5), (70.0, 64.5)),
+)
 
 
 def _write_json(path: str, payload: dict) -> None:
@@ -19,112 +45,195 @@ def _png_chunk(tag: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
 
 
-def make_ios_icon_png(size: int = 1024) -> bytes:
-    """Renders an opaque 24-bit RGB Antigravity #0B0D12 icon with cyan/indigo >_ terminal glyph."""
-    half = size * 0.5
-    inv_size = 1.0 / size
-    card_half = size * 0.34
-    card_radius = size * 0.095
-    border_w = max(2.0, size * 0.012)
-    aa = 1.25
+def _sample_cubic(p0, p1, p2, p3, steps: int = 24):
+    pts = []
+    for i in range(steps):
+        t = i / steps
+        mt = 1.0 - t
+        mt2 = mt * mt
+        t2 = t * t
+        a = mt2 * mt
+        b = 3.0 * mt2 * t
+        c = 3.0 * mt * t2
+        d = t2 * t
+        pts.append((
+            a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
+            a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
+        ))
+    return pts
 
-    xs = [x + 0.5 for x in range(size)]
-    nx_arr = [(x - half) * inv_size for x in xs]
-    dx_card = [max(abs(x - half) - card_half + card_radius, 0.0) for x in xs]
-    in_dx = [abs(x - half) - card_half + card_radius for x in xs]
+
+def _sample_quad_chain(quads, steps: int = 18):
+    pts = []
+    for idx, (p0, p1, p2) in enumerate(quads):
+        start = 0 if idx == 0 else 1
+        for i in range(start, steps + 1):
+            t = i / steps
+            mt = 1.0 - t
+            pts.append((
+                mt * mt * p0[0] + 2.0 * mt * t * p1[0] + t * t * p2[0],
+                mt * mt * p0[1] + 2.0 * mt * t * p1[1] + t * t * p2[1],
+            ))
+    return pts
+
+
+def _build_segments(pts, closed: bool):
+    segs = []
+    n = len(pts)
+    limit = n if closed else n - 1
+    for i in range(limit):
+        ax, ay = pts[i]
+        bx, by = pts[(i + 1) % n]
+        dx = bx - ax
+        dy = by - ay
+        len2 = dx * dx + dy * dy
+        if len2 <= 1e-12:
+            continue
+        segs.append((ax, ay, bx, by, dx, dy, 1.0 / len2, min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)))
+    return segs
+
+
+def _min_dist_segs(px: float, py: float, segs, pad: float) -> float:
+    best2 = 1e18
+    for ax, ay, bx, by, dx, dy, inv_len2, minx, maxx, miny, maxy in segs:
+        if px < minx - pad or px > maxx + pad or py < miny - pad or py > maxy + pad:
+            continue
+        t = ((px - ax) * dx + (py - ay) * dy) * inv_len2
+        if t < 0.0:
+            t = 0.0
+        elif t > 1.0:
+            t = 1.0
+        cx = ax + t * dx - px
+        cy = ay + t * dy - py
+        d2 = cx * cx + cy * cy
+        if d2 < best2:
+            best2 = d2
+    return math.sqrt(best2)
+
+
+def _blend(dst: tuple[float, float, float], src: tuple[int, int, int], cov: float) -> tuple[float, float, float]:
+    if cov <= 0.0:
+        return dst
+    if cov >= 1.0:
+        return float(src[0]), float(src[1]), float(src[2])
+    inv = 1.0 - cov
+    return (
+        dst[0] * inv + src[0] * cov,
+        dst[1] * inv + src[1] * cov,
+        dst[2] * inv + src[2] * cov,
+    )
+
+
+def _cov_from_sdf(sdf: float, aa: float) -> float:
+    if sdf <= -aa:
+        return 1.0
+    if sdf >= aa:
+        return 0.0
+    return 0.5 - sdf / (2.0 * aa)
+
+
+def make_ios_icon_png(size: int = 1024) -> bytes:
+    """Renders an opaque 24-bit RGB frosted Jade Ice iOS AppIcon with wavy rounded squircle and >_ glyph."""
+    outer_pts = []
+    for cub in OUTER_CUBICS:
+        outer_pts.extend(_sample_cubic(*cub, steps=20))
+    outer_segs = _build_segments(outer_pts, closed=True)
+    chev_segs = _build_segments(_sample_quad_chain(CHEVRON_QUADS, steps=16), closed=False)
+    under_segs = _build_segments(_sample_quad_chain(UNDERSCORE_QUADS, steps=12), closed=False)
+
+    # Slight inset inside 0..100 design space so iOS squircle mask preserves the entire wavy contour
+    design_span = 100.0 / 0.86
+    design_offset = (design_span - 100.0) * 0.5
+    scale = design_span / size
+    aa = max(1.0 * scale, 0.25)
+    stroke_r = 4.25
+
+    col_fill = (225, 233, 235)      # #E1E9EB frosted jade-ice fill
+    col_stroke = (26, 110, 114)     # #1A6E72 glacier jade
+    col_chev = (19, 32, 36)         # #132024 obsidian-jade ink
+    col_under = (26, 110, 114)      # #1A6E72 glacier jade
+
+    outer_pad = stroke_r + aa + 1.0
+    glyph_pad = stroke_r + aa + 1.0
 
     rows = []
+    hypot = math.hypot
+    inv_size = 1.0 / size
     for y in range(size):
-        yc = y + 0.5
-        ny = (yc - half) * inv_size
-        dy_pos = max(abs(yc - half) - card_half + card_radius, 0.0)
-        in_dy = abs(yc - half) - card_half + card_radius
-        gy_glow = (yc - size * 0.26) * inv_size
+        py = (y + 0.5) * scale - design_offset
+        t_y = (y + 0.5) * inv_size
+        row = bytearray([0])
 
-        row = bytearray([0])  # PNG filter type 0 (None)
-        for i in range(size):
-            nx = nx_arr[i]
-            # Base #0B0D12 -> #10131A subtle vertical-diagonal dark gradient
-            t = (xs[i] + yc) * (0.5 * inv_size)
-            r = 11.0 + 5.0 * (1.0 - t)
-            g = 13.0 + 6.0 * (1.0 - t)
-            b = 18.0 + 10.0 * (1.0 - t)
+        crossings = []
+        n = len(outer_pts)
+        j = n - 1
+        for i in range(n):
+            xi, yi = outer_pts[i]
+            xj, yj = outer_pts[j]
+            if (yi > py) != (yj > py):
+                crossings.append((xj - xi) * (py - yi) / (yj - yi) + xi)
+            j = i
+        crossings.sort()
 
-            # Ambient top-left indigo/cyan glow
-            gx = (xs[i] - size * 0.30) * inv_size
-            glow = max(0.0, 1.0 - math.hypot(gx, gy_glow) * 1.45)
-            if glow > 0.0:
-                g2 = glow * glow
-                r += g2 * 38.0
-                g += g2 * 56.0
-                b += g2 * 118.0
+        in_outer_y = 7.0 <= py <= 93.0
+        in_glyph_y = 32.0 <= py <= 72.0
+        mist_y = (t_y * 100.0 - 24.0) * 0.017
 
-            # Inner elevated rounded card + crisp indigo/cyan border
-            sd_card = math.hypot(dx_card[i], dy_pos) + min(max(in_dx[i], in_dy), 0.0) - card_radius
-            if sd_card < aa:
-                card_cov = max(0.0, min(1.0, (aa - sd_card) / (2.0 * aa)))
-                cr = 21.0 + 14.0 * max(0.0, 1.0 - (nx + ny + 0.7))
-                cg = 25.0 + 18.0 * max(0.0, 1.0 - (nx + ny + 0.7))
-                cb = 34.0 + 28.0 * max(0.0, 1.0 - (nx + ny + 0.7))
-                r = r * (1.0 - card_cov) + cr * card_cov
-                g = g * (1.0 - card_cov) + cg * card_cov
-                b = b * (1.0 - card_cov) + cb * card_cov
+        for x in range(size):
+            px = (x + 0.5) * scale - design_offset
+            t_x = (x + 0.5) * inv_size
 
-                border_dist = abs(sd_card + border_w * 0.5) - border_w * 0.5
-                if border_dist < aa:
-                    bcov = max(0.0, min(1.0, (aa - border_dist) / (2.0 * aa))) * 0.85
-                    bt = max(0.0, min(1.0, (nx + 0.35) / 0.70))
-                    br = 99.0 * (1.0 - bt) + 56.0 * bt
-                    bg_c = 102.0 * (1.0 - bt) + 189.0 * bt
-                    bb = 241.0 * (1.0 - bt) + 248.0 * bt
-                    r = r * (1.0 - bcov) + br * bcov
-                    g = g * (1.0 - bcov) + bg_c * bcov
-                    b = b * (1.0 - bcov) + bb * bcov
+            # Full-bleed frosted jade-ice gradient background (#D7E1E3 -> #BCCAD0)
+            grad_t = max(0.0, min(1.0, 0.55 * t_x + 0.45 * t_y))
+            bg_r = 215.0 + (188.0 - 215.0) * grad_t
+            bg_g = 225.0 + (202.0 - 225.0) * grad_t
+            bg_b = 227.0 + (208.0 - 227.0) * grad_t
+            mist = max(0.0, 1.0 - hypot((t_x * 100.0 - 28.0) * 0.017, mist_y))
+            if mist > 0.0:
+                bg_r = min(240.0, bg_r + mist * 12.0)
+                bg_g = min(245.0, bg_g + mist * 12.0)
+                bg_b = min(246.0, bg_b + mist * 10.0)
+            rgb = (bg_r, bg_g, bg_b)
 
-            # Crisp `>_` glyph via signed distance to segments
-            # `>` chevron from (-0.20, -0.14) -> (-0.03, 0.00) -> (-0.20, +0.14)
-            glyph_sd = 10.0
-            if -0.26 <= nx <= 0.30 and -0.22 <= ny <= 0.24:
-                # Upper arm: A(-0.20, -0.135) -> B(-0.025, 0.0)
-                ax, ay, bx, by = -0.20, -0.135, -0.025, 0.0
-                abx, aby = bx - ax, by - ay
-                ab2 = abx * abx + aby * aby
-                u1 = max(0.0, min(1.0, ((nx - ax) * abx + (ny - ay) * aby) / ab2))
-                d1 = math.hypot(nx - (ax + u1 * abx), ny - (ay + u1 * aby)) - 0.034
+            if in_outer_y and 6.0 <= px <= 94.0:
+                d_edge = _min_dist_segs(px, py, outer_segs, outer_pad)
+                inside = False
+                for cx_val in crossings:
+                    if px < cx_val:
+                        break
+                    inside = not inside
 
-                # Lower arm: B(-0.025, 0.0) -> C(-0.20, +0.135)
-                cx_p, cy_p = -0.20, 0.135
-                bcx, bcy = cx_p - bx, cy_p - by
-                bc2 = bcx * bcx + bcy * bcy
-                u2 = max(0.0, min(1.0, ((nx - bx) * bcx + (ny - by) * bcy) / bc2))
-                d2 = math.hypot(nx - (bx + u2 * bcx), ny - (by + u2 * bcy)) - 0.034
+                signed_fill = -d_edge if inside else d_edge
+                cov_fill = _cov_from_sdf(signed_fill, aa)
+                if cov_fill > 0.0:
+                    rgb = _blend(rgb, col_fill, cov_fill * 0.88)
 
-                # `_` underscore bar: (0.045, 0.125) -> (0.215, 0.125)
-                ux = max(0.045, min(0.215, nx))
-                d3 = math.hypot(nx - ux, ny - 0.125) - 0.031
+                if d_edge <= outer_pad:
+                    cov_stroke = _cov_from_sdf(d_edge - stroke_r, aa)
+                    if cov_stroke > 0.0:
+                        rgb = _blend(rgb, col_stroke, cov_stroke)
 
-                glyph_sd = min(d1, d2, d3) * size
-
-            if glyph_sd < aa:
-                gcov = max(0.0, min(1.0, (aa - glyph_sd) / (2.0 * aa)))
-                gt = max(0.0, min(1.0, (nx + 0.22) / 0.46))
-                # Cyan #38BDF8 (56, 189, 248) -> Indigo-Cyan bright highlight
-                gr = 56.0 * (1.0 - gt * 0.35) + 99.0 * (gt * 0.35)
-                gg = 189.0 * (1.0 - gt * 0.25) + 215.0 * (gt * 0.25)
-                gb = 248.0
-                r = r * (1.0 - gcov) + gr * gcov
-                g = g * (1.0 - gcov) + gg * gcov
-                b = b * (1.0 - gcov) + gb * gcov
+                if in_glyph_y and 24.0 <= px <= 78.0:
+                    if px <= 56.0:
+                        d_chev = _min_dist_segs(px, py, chev_segs, glyph_pad)
+                        cov_chev = _cov_from_sdf(d_chev - stroke_r, aa)
+                        if cov_chev > 0.0:
+                            rgb = _blend(rgb, col_chev, cov_chev)
+                    if px >= 47.0 and py >= 55.0:
+                        d_under = _min_dist_segs(px, py, under_segs, glyph_pad)
+                        cov_under = _cov_from_sdf(d_under - stroke_r, aa)
+                        if cov_under > 0.0:
+                            rgb = _blend(rgb, col_under, cov_under)
 
             row.extend((
-                max(0, min(255, int(r + 0.5))),
-                max(0, min(255, int(g + 0.5))),
-                max(0, min(255, int(b + 0.5))),
+                max(0, min(255, int(rgb[0] + 0.5))),
+                max(0, min(255, int(rgb[1] + 0.5))),
+                max(0, min(255, int(rgb[2] + 0.5))),
             ))
         rows.append(bytes(row))
 
     raw = b"".join(rows)
-    # Color type 2 = 8-bit TrueColor RGB (opaque — required by iOS App Store / actool without alpha warnings)
+    # Color type 2 = 8-bit TrueColor RGB (opaque — required by iOS actool without alpha warnings)
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
@@ -167,9 +276,9 @@ def main() -> None:
                         "color-space": "srgb",
                         "components": {
                             "alpha": "1.000",
-                            "blue": "0xF8",
-                            "green": "0xBD",
-                            "red": "0x38",
+                            "blue": "0x72",
+                            "green": "0x6E",
+                            "red": "0x1A",
                         },
                     },
                     "idiom": "universal",

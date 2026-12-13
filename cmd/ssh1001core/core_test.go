@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yellowdking/GravitySSH/core/models"
-	"github.com/yellowdking/GravitySSH/core/updater"
+	"github.com/yellowdking/1001SSH/core/models"
+	"github.com/yellowdking/1001SSH/core/updater"
 )
 
-const testVersion = "2.5.4"
+const testVersion = "2.7.8"
 
 func call[T any](t *testing.T, method, payload string) T {
 	t.Helper()
@@ -44,7 +44,7 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	t.Cleanup(globalEngine.Shutdown)
 
 	raw := globalEngine.InitSimple(filepath.Join(root, "data"), filepath.Join(root, "tmp"),
-		"Test-iPhone", testVersion, hex.EncodeToString(buf), "yellowdking/GravitySSH-iOS")
+		"Test-iPad", testVersion, hex.EncodeToString(buf), "yellowdking/1001SSH-iOS")
 	var initResp struct {
 		OK    bool   `json:"ok"`
 		Error string `json:"error"`
@@ -63,7 +63,6 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 		t.Fatalf("bad server: %+v", srv)
 	}
 
-	// v2.2.1 RPC smoke checks: tunnels (including random listenPort=0), latency probe, sync overview counts, sftpCancelTransfer, vault snapshots
 	initialTunnels := call[[]models.TunnelView](t, "listTunnels", `{}`)
 	if len(initialTunnels) != 0 {
 		t.Fatalf("expected 0 tunnels initially, got %d", len(initialTunnels))
@@ -113,7 +112,7 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 
 	schemas := call[[]json.RawMessage](t, "getSchemas", `{}`)
 	if len(schemas) < 6 {
-		t.Fatalf("expected >= 6 schemas in v2.2.0, got %d", len(schemas))
+		t.Fatalf("expected >= 6 schemas, got %d", len(schemas))
 	}
 
 	if bad := globalEngine.CallJSON("unlockOfficialSyncRelay", `{"code":"wrong"}`); strings.Contains(bad, `"ok":true`) {
@@ -121,23 +120,21 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	}
 	call[models.SyncRelayStatus](t, "unlockOfficialSyncRelay", `{"code":"1001xxbox"}`)
 
-	// checkUpdates may be offline; it must answer with a well-formed envelope.
 	upd := globalEngine.CallJSON("checkForUpdates", `{}`)
 	if !json.Valid([]byte(upd)) {
 		t.Fatalf("checkUpdates invalid json: %s", upd)
 	}
-	if !updater.IsNewerVersion(testVersion, "2.5.5") || updater.IsNewerVersion(testVersion, "2.5.4") {
-		t.Fatal("version comparison for 2.5.4 broken")
+	if !updater.IsNewerVersion(testVersion, "2.7.9") || updater.IsNewerVersion(testVersion, "2.7.8") {
+		t.Fatal("version comparison for 2.7.8 broken")
 	}
 
-	// v2.3.0 RPC smoke checks: App Proxy settings, testAppProxy, setipGetCacheStatus, setipSaveCombo, setipSaveServerConfig
 	proxyRes := call[models.ProxyTestResult](t, "testAppProxy", `{}`)
 	if proxyRes.OK || proxyRes.Message == "" {
 		t.Fatalf("expected unconfigured testAppProxy result, got %+v", proxyRes)
 	}
 	cacheSt := call[models.SetipListCacheStatus](t, "setipGetCacheStatus", `{}`)
-	if len(cacheSt.Provinces) != 34 {
-		t.Fatalf("expected 34 provinces in setipGetCacheStatus, got %d", len(cacheSt.Provinces))
+	if len(cacheSt.Provinces) != 31 {
+		t.Fatalf("expected 31 mainland provinces in setipGetCacheStatus, got %d", len(cacheSt.Provinces))
 	}
 	savedCombo := call[models.SetipComboPreset](t, "setipSaveCombo", `{"name":"两广","regions":["gd","gx"]}`)
 	if savedCombo.ID == "" || savedCombo.ComboKey != "gd_gx" {
@@ -151,31 +148,20 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 		t.Fatal("setipDeleteCombo returned false")
 	}
 
-	// v2.4.0 RPC smoke checks: 4 built-in themes persistence & unknown theme fallback to "dark"
+	// Unified single theme ("jade_ice") normalization
 	initSettings := call[models.AppSettings](t, "getSettings", `{}`)
-	if initSettings.Theme != models.ThemeDark {
-		t.Fatalf("expected default theme %q, got %q", models.ThemeDark, initSettings.Theme)
+	if initSettings.Theme != models.ThemeJadeIce {
+		t.Fatalf("expected default theme %q, got %q", models.ThemeJadeIce, initSettings.Theme)
 	}
-	for _, th := range []string{models.ThemeDark, models.ThemeMinimalLight, models.ThemeAppleGlass, models.ThemeCeladonJade} {
+	for _, th := range []string{models.ThemeJadeIce, "dark", "minimal_light", "apple_glass", "celadon_jade", "unknown_skin"} {
 		initSettings.Theme = th
 		b, _ := json.Marshal(initSettings)
 		savedCfg := call[models.AppSettings](t, "saveSettings", string(b))
-		if savedCfg.Theme != th {
-			t.Fatalf("expected saved theme %q, got %q", th, savedCfg.Theme)
+		if savedCfg.Theme != models.ThemeJadeIce {
+			t.Fatalf("expected normalized theme %q for %q, got %q", models.ThemeJadeIce, th, savedCfg.Theme)
 		}
-		gotCfg := call[models.AppSettings](t, "getSettings", `{}`)
-		if gotCfg.Theme != th {
-			t.Fatalf("expected fetched theme %q, got %q", th, gotCfg.Theme)
-		}
-	}
-	initSettings.Theme = "unknown_skin"
-	b, _ := json.Marshal(initSettings)
-	fallbackCfg := call[models.AppSettings](t, "saveSettings", string(b))
-	if fallbackCfg.Theme != models.ThemeDark {
-		t.Fatalf("expected fallback theme %q, got %q", models.ThemeDark, fallbackCfg.Theme)
 	}
 
-	// v2.5.0 RPC smoke checks: sessionProxyGetStatus, sessionProxySetEnabled(false), setip v2.5.0 scriptVersion fields
 	proxySt := call[models.RemoteProxyStatus](t, "sessionProxyGetStatus", `{"sessionId":"sess-ios-1"}`)
 	if proxySt.Enabled || proxySt.SessionID != "sess-ios-1" {
 		t.Fatalf("unexpected initial sessionProxyGetStatus: %+v", proxySt)
@@ -184,8 +170,8 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	if proxyOff.Enabled {
 		t.Fatalf("expected disabled RemoteProxyStatus, got %+v", proxyOff)
 	}
-	savedSetipV250 := call[models.SetipServerConfig](t, "setipSaveServerConfig", `{"serverId":"`+srv.ID+`","mode":"local","rules":[{"ports":"443","regions":"china","enabled":true}],"lastPushedScriptVersion":"2.1.0"}`)
-	if savedSetipV250.LastPushedScriptVersion != "2.1.0" {
-		t.Fatalf("expected LastPushedScriptVersion 2.1.0, got %+v", savedSetipV250)
+	savedSetipV3 := call[models.SetipServerConfig](t, "setipSaveServerConfig", `{"serverId":"`+srv.ID+`","mode":"local","rules":[{"ports":"443","regions":"china","enabled":true}],"lastPushedScriptVersion":"3.2.4"}`)
+	if savedSetipV3.LastPushedScriptVersion != "3.2.4" {
+		t.Fatalf("expected LastPushedScriptVersion 3.2.4, got %+v", savedSetipV3)
 	}
 }

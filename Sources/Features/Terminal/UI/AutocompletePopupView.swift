@@ -371,10 +371,17 @@ struct ComposeUpdatePromptBarView: View {
     let onDismiss: () -> Void
 
     private var firstImageLabel: String {
-        let candidate = prompt.images.first(where: \.hasUpdate)?.image ?? prompt.images.first?.image ?? ""
-        let trimmed = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "compose" }
-        return trimmed
+        let candidateItem = prompt.images.first(where: \.hasUpdate) ?? prompt.images.first
+        let rawImage = (candidateItem?.image ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let formatted = DockerFormat.formatDockerImageName(rawImage)
+        let label = formatted.isEmpty ? "compose" : formatted
+        guard let item = candidateItem else { return label }
+        let localDate = DockerFormat.formatDockerDate(item.localCreated)
+        let remoteDate = DockerFormat.formatDockerDate(item.remoteCreated)
+        if !localDate.isEmpty && !remoteDate.isEmpty {
+            return "\(label) (\(localDate) → \(remoteDate))"
+        }
+        return label
     }
 
     var body: some View {

@@ -7,7 +7,7 @@ final class BackgroundSessionGuard: @unchecked Sendable {
 
     private let lock = NSLock()
     private var backgroundTaskId: UIBackgroundTaskIdentifier = .invalid
-    private let pathQueue = DispatchQueue(label: "com.yellowdking.gravityssh.netpath", qos: .utility)
+    private let pathQueue = DispatchQueue(label: "com.ssh1001.ios.netpath", qos: .utility)
     private var pathMonitor: NWPathMonitor?
     private var lastNetworkSignature: String = ""
     private var isInBackground: Bool = false
@@ -39,7 +39,7 @@ final class BackgroundSessionGuard: @unchecked Sendable {
                 return
             }
             if !backgrounded {
-                GravityCoreBridge.shared.setSuspended(false)
+                Ssh1001CoreBridge.shared.setSuspended(false)
             }
             self.onNetworkHandoff?()
         }
@@ -64,7 +64,7 @@ final class BackgroundSessionGuard: @unchecked Sendable {
 
         guard hasActiveWork else {
             endBackgroundTaskIfNeeded()
-            GravityCoreBridge.shared.setSuspended(true)
+            Ssh1001CoreBridge.shared.setSuspended(true)
             return
         }
 
@@ -73,13 +73,13 @@ final class BackgroundSessionGuard: @unchecked Sendable {
         lock.unlock()
         if alreadyRunning { return }
 
-        let newTaskId = UIApplication.shared.beginBackgroundTask(withName: "GravitySSH-SessionGuard") { [weak self] in
-            GravityCoreBridge.shared.setSuspended(true)
+        let newTaskId = UIApplication.shared.beginBackgroundTask(withName: "Ssh1001-SessionGuard") { [weak self] in
+            Ssh1001CoreBridge.shared.setSuspended(true)
             self?.endStoredTask()
         }
 
         if newTaskId == .invalid {
-            GravityCoreBridge.shared.setSuspended(true)
+            Ssh1001CoreBridge.shared.setSuspended(true)
             return
         }
 
@@ -95,7 +95,7 @@ final class BackgroundSessionGuard: @unchecked Sendable {
         lock.unlock()
 
         endBackgroundTaskIfNeeded()
-        GravityCoreBridge.shared.setSuspended(false)
+        Ssh1001CoreBridge.shared.setSuspended(false)
         updateIdleTimer(activeTerminalVisible: activeTerminalVisible)
     }
 

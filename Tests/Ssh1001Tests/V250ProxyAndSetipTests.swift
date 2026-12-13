@@ -1,24 +1,24 @@
 import Foundation
 import SwiftUI
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class V250ProxyAndSetipTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-v250-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v250-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await GravityCoreBridge.shared.initialize(
+        let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v250-\(tag)",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -29,9 +29,9 @@ final class V250ProxyAndSetipTests: XCTestCase {
     @MainActor
     func testVersion250AndBuild20500Consistency() {
         let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.5.4")
-        XCTAssertEqual(SettingsStore.buildNumber, 20504)
-        XCTAssertEqual(app.settings.appVersion, "2.5.4")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.8")
+        XCTAssertEqual(SettingsStore.buildNumber, 20708)
+        XCTAssertEqual(app.settings.appVersion, "2.7.8")
     }
 
     func testRemoteProxyAndProxyDownloadCodableRoundTripAndDefaults() throws {
@@ -114,13 +114,19 @@ final class V250ProxyAndSetipTests: XCTestCase {
         XCTAssertTrue(legacyCache.ready)
         XCTAssertNil(legacyCache.scriptVersion)
         XCTAssertNil(legacyCache.scriptSha256)
-        XCTAssertEqual(legacyCache.provinces.count, 34)
+        XCTAssertEqual(legacyCache.provinces.count, 31)
 
         let legacyInspectJSON = #"{"serverId":"srv-1","installed":true,"version":"2.0.4","mode":"local","needsListPush":false}"#
         let legacyInspect = try JSONDecoder().decode(SetipInspectResult.self, from: Data(legacyInspectJSON.utf8))
         XCTAssertEqual(legacyInspect.version, "2.0.4")
+        XCTAssertFalse(legacyInspect.legacyDetected)
         XCTAssertNil(legacyInspect.localScriptVersion)
         XCTAssertNil(legacyInspect.needsScriptUpgrade)
+
+        let v3LegacyInspectJSON = #"{"serverId":"srv-1","installed":false,"legacyDetected":true,"hasResiduals":true,"version":""}"#
+        let v3LegacyInspect = try JSONDecoder().decode(SetipInspectResult.self, from: Data(v3LegacyInspectJSON.utf8))
+        XCTAssertTrue(v3LegacyInspect.legacyDetected)
+        XCTAssertTrue(v3LegacyInspect.hasResiduals)
 
         let legacyPromptJSON = #"{"sessionId":"s-1","serverId":"srv-1","serverName":"HK","needsListRefresh":true}"#
         let legacyPrompt = try JSONDecoder().decode(SetipSyncPromptEvent.self, from: Data(legacyPromptJSON.utf8))

@@ -1,13 +1,13 @@
 import Foundation
-#if canImport(GravityCore)
-@_implementationOnly import GravityCore
+#if canImport(Ssh1001Core)
+@_implementationOnly import Ssh1001Core
 #endif
 
 struct EmptyPayload: Codable, Sendable {
     init() {}
 }
 
-enum GravityCoreError: LocalizedError {
+enum Ssh1001CoreError: LocalizedError {
     case notInitialized
     case bridgeFailure(String)
     case invalidResponse
@@ -47,24 +47,25 @@ struct CoreEventEnvelope: Decodable, Sendable {
     let setipPrompt: SetipSyncPromptEvent?
     let composePrompt: ComposeUpdatePrompt?
     let composeProgress: ComposeUpdateProgressEvent?
+    let dockerUpdate: DockerUpdateSummary?
     let remoteProxy: RemoteProxyStatus?
     let proxyDownload: ProxyDownloadProgressEvent?
 }
 
-final class GravityCoreBridge: @unchecked Sendable {
-    static let shared = GravityCoreBridge()
+final class Ssh1001CoreBridge: @unchecked Sendable {
+    static let shared = Ssh1001CoreBridge()
 
     static var isNativeCoreLinked: Bool {
-        #if canImport(GravityCore)
+        #if canImport(Ssh1001Core)
         return true
         #else
         return false
         #endif
     }
 
-    private let rpcQueue = DispatchQueue(label: "com.yellowdking.gravityssh.core.rpc", qos: .userInitiated, attributes: .concurrent)
-    private let eventQueue = DispatchQueue(label: "com.yellowdking.gravityssh.core.events", qos: .userInteractive)
-    private let writeQueue = DispatchQueue(label: "com.yellowdking.gravityssh.core.write", qos: .userInteractive)
+    private let rpcQueue = DispatchQueue(label: "com.ssh1001.ios.core.rpc", qos: .userInitiated, attributes: .concurrent)
+    private let eventQueue = DispatchQueue(label: "com.ssh1001.ios.core.events", qos: .userInteractive)
+    private let writeQueue = DispatchQueue(label: "com.ssh1001.ios.core.write", qos: .userInteractive)
     let stateLock = NSLock()
     private var initialized = false
     private var eventLoopActive = false
@@ -81,8 +82,8 @@ final class GravityCoreBridge: @unchecked Sendable {
         set { stateLock.lock(); _onEvent = newValue; stateLock.unlock() }
     }
 
-    #if !canImport(GravityCore)
-    let stub = GravityCoreStubState()
+    #if !canImport(Ssh1001Core)
+    let stub = Ssh1001CoreStubState()
     #endif
 
     private init() {}
@@ -97,7 +98,7 @@ final class GravityCoreBridge: @unchecked Sendable {
         try await withCheckedThrowingContinuation { continuation in
             rpcQueue.async(flags: .barrier) { [weak self] in
                 guard let self else {
-                    continuation.resume(throwing: GravityCoreError.notInitialized)
+                    continuation.resume(throwing: Ssh1001CoreError.notInitialized)
                     return
                 }
                 do {
@@ -129,13 +130,13 @@ final class GravityCoreBridge: @unchecked Sendable {
             let encoded = try JSONEncoder().encode(payload)
             payloadJSON = String(data: encoded, encoding: .utf8) ?? "{}"
         } catch {
-            throw GravityCoreError.bridgeFailure("请求编码失败: \(error.localizedDescription)")
+            throw Ssh1001CoreError.bridgeFailure("请求编码失败: \(error.localizedDescription)")
         }
 
         return try await withCheckedThrowingContinuation { continuation in
             rpcQueue.async { [weak self] in
                 guard let self else {
-                    continuation.resume(throwing: GravityCoreError.notInitialized)
+                    continuation.resume(throwing: Ssh1001CoreError.notInitialized)
                     return
                 }
                 do {
@@ -153,9 +154,9 @@ final class GravityCoreBridge: @unchecked Sendable {
         try await call(method, EmptyPayload())
     }
 
-    // MARK: - v2.5.0 Session Proxy & Proxy Download RPCs
+    // MARK: - Session Proxy, Proxy Download & Docker Updates
 
-    private struct SessionProxyStatusPayload: Codable, Sendable {
+    private struct SessionIdPayload: Codable, Sendable {
         let sessionId: String
     }
 
@@ -170,8 +171,13 @@ final class GravityCoreBridge: @unchecked Sendable {
         let mode: String
     }
 
+    private struct DockerPullImagePayload: Codable, Sendable {
+        let sessionId: String
+        let image: String
+    }
+
     func sessionProxyGetStatus(sessionId: String) async throws -> RemoteProxyStatus {
-        try await call("sessionProxyGetStatus", SessionProxyStatusPayload(sessionId: sessionId))
+        try await call("sessionProxyGetStatus", SessionIdPayload(sessionId: sessionId))
     }
 
     func sessionProxySetEnabled(sessionId: String, enabled: Bool, injectEnv: Bool = true) async throws -> RemoteProxyStatus {
@@ -192,16 +198,28 @@ final class GravityCoreBridge: @unchecked Sendable {
         try await call("sessionProxyDownload", req)
     }
 
+    func checkDockerUpdates(sessionId: String) async throws -> DockerUpdateSummary {
+        try await call("checkDockerUpdates", SessionIdPayload(sessionId: sessionId))
+    }
+
+    func dockerDirectPullImage(sessionId: String, image: String) async throws -> Bool {
+        try await call("dockerDirectPullImage", DockerPullImagePayload(sessionId: sessionId, image: image))
+    }
+
+    func dockerProxyPullImage(sessionId: String, image: String) async throws -> Bool {
+        try await call("dockerProxyPullImage", DockerPullImagePayload(sessionId: sessionId, image: image))
+    }
+
     func writeInput(sessionId: String, data: Data) {
         guard !sessionId.isEmpty, !data.isEmpty else { return }
         writeQueue.async {
-            #if canImport(GravityCore)
+            #if canImport(Ssh1001Core)
             Self.withCStringPointer(sessionId) { sidPtr in
                 let byteLen = Int32(clamping: data.count)
                 data.withUnsafeBytes { rawBuf in
                     guard let base = rawBuf.baseAddress else { return }
                     let charPtr = UnsafeMutablePointer(mutating: base.assumingMemoryBound(to: CChar.self))
-                    _ = GravityCoreWriteInput(sidPtr, charPtr, byteLen)
+                    _ = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
                 }
             }
             #endif
@@ -211,14 +229,14 @@ final class GravityCoreBridge: @unchecked Sendable {
     func writeBroadcastInput(sessionIds: [String], data: Data) {
         guard !sessionIds.isEmpty, !data.isEmpty else { return }
         writeQueue.async {
-            #if canImport(GravityCore)
+            #if canImport(Ssh1001Core)
             let byteLen = Int32(clamping: data.count)
             data.withUnsafeBytes { rawBuf in
                 guard let base = rawBuf.baseAddress else { return }
                 let charPtr = UnsafeMutablePointer(mutating: base.assumingMemoryBound(to: CChar.self))
                 for sid in sessionIds where !sid.isEmpty {
                     Self.withCStringPointer(sid) { sidPtr in
-                        _ = GravityCoreWriteInput(sidPtr, charPtr, byteLen)
+                        _ = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
                     }
                 }
             }
@@ -228,14 +246,14 @@ final class GravityCoreBridge: @unchecked Sendable {
 
     func setSuspended(_ suspended: Bool) {
         rpcQueue.async {
-            #if canImport(GravityCore)
-            GravityCoreSetSuspended(suspended ? 1 : 0)
+            #if canImport(Ssh1001Core)
+            Ssh1001CoreSetSuspended(suspended ? 1 : 0)
             #endif
         }
     }
 
     private func startEventLoopIfNeeded() {
-        #if canImport(GravityCore)
+        #if canImport(Ssh1001Core)
         stateLock.lock()
         if eventLoopActive { stateLock.unlock(); return }
         eventLoopActive = true
@@ -249,12 +267,12 @@ final class GravityCoreBridge: @unchecked Sendable {
                 self.stateLock.unlock()
                 if !active { break }
 
-                guard let rawPtr = GravityCoreWaitEvents(250, 64) else {
+                guard let rawPtr = Ssh1001CoreWaitEvents(250, 64) else {
                     Thread.sleep(forTimeInterval: 0.05)
                     continue
                 }
                 let jsonData: Data? = {
-                    defer { GravityCoreFree(rawPtr) }
+                    defer { Ssh1001CoreFree(rawPtr) }
                     let b0 = rawPtr[0]
                     if b0 == 0 || (b0 == 0x5B && rawPtr[1] == 0x5D && rawPtr[2] == 0) { return nil }
                     let len = Int(strlen(UnsafePointer(rawPtr)))
@@ -289,21 +307,21 @@ final class GravityCoreBridge: @unchecked Sendable {
         appVersion: String,
         deviceKeyHex: String
     ) throws -> VaultLockState {
-        #if canImport(GravityCore)
+        #if canImport(Ssh1001Core)
         let rawJSON: String? = Self.withCStringPointer(dataDir) { dataPtr in
             Self.withCStringPointer(tempDir) { tempPtr in
                 Self.withCStringPointer(deviceName) { devPtr in
                     Self.withCStringPointer(appVersion) { verPtr in
                         Self.withCStringPointer(deviceKeyHex) { keyPtr in
-                            guard let ret = GravityCoreInit(dataPtr, tempPtr, devPtr, verPtr, keyPtr) else { return nil }
-                            defer { GravityCoreFree(ret) }
+                            guard let ret = Ssh1001CoreInit(dataPtr, tempPtr, devPtr, verPtr, keyPtr) else { return nil }
+                            defer { Ssh1001CoreFree(ret) }
                             return String(cString: ret)
                         }
                     }
                 }
             }
         }
-        guard let rawJSON else { throw GravityCoreError.invalidResponse }
+        guard let rawJSON else { throw Ssh1001CoreError.invalidResponse }
         return try Self.decodeEnvelope(rawJSON)
         #else
         stateLock.lock()
@@ -315,15 +333,15 @@ final class GravityCoreBridge: @unchecked Sendable {
     }
 
     private func invokeRawJSON(method: String, payloadJSON: String) throws -> String {
-        #if canImport(GravityCore)
+        #if canImport(Ssh1001Core)
         let rawJSON: String? = Self.withCStringPointer(method) { methodPtr in
             Self.withCStringPointer(payloadJSON) { payloadPtr in
-                guard let ret = GravityCoreCallJSON(methodPtr, payloadPtr) else { return nil }
-                defer { GravityCoreFree(ret) }
+                guard let ret = Ssh1001CoreCallJSON(methodPtr, payloadPtr) else { return nil }
+                defer { Ssh1001CoreFree(ret) }
                 return String(cString: ret)
             }
         }
-        guard let rawJSON else { throw GravityCoreError.invalidResponse }
+        guard let rawJSON else { throw Ssh1001CoreError.invalidResponse }
         return rawJSON
         #else
         return try invokeStubJSON(method: method, payloadJSON: payloadJSON)
@@ -331,17 +349,17 @@ final class GravityCoreBridge: @unchecked Sendable {
     }
 
     private static func decodeEnvelope<T: Decodable>(_ rawJSON: String) throws -> T {
-        guard let rawData = rawJSON.data(using: .utf8) else { throw GravityCoreError.invalidResponse }
+        guard let rawData = rawJSON.data(using: .utf8) else { throw Ssh1001CoreError.invalidResponse }
         let decoder = JSONDecoder()
         let env: CoreRPCEnvelope<T>
         do {
             env = try decoder.decode(CoreRPCEnvelope<T>.self, from: rawData)
         } catch {
-            throw GravityCoreError.bridgeFailure("响应解析失败: \(error.localizedDescription)")
+            throw Ssh1001CoreError.bridgeFailure("响应解析失败: \(error.localizedDescription)")
         }
         guard env.ok else {
             let msg = env.error?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            throw GravityCoreError.bridgeFailure(msg.isEmpty ? "操作失败" : msg)
+            throw Ssh1001CoreError.bridgeFailure(msg.isEmpty ? "操作失败" : msg)
         }
         if let value = env.data { return value }
         for fallback in ["[]", "{}", "\"\"", "false", "0"] {
@@ -350,7 +368,7 @@ final class GravityCoreBridge: @unchecked Sendable {
                 return value
             }
         }
-        throw GravityCoreError.invalidResponse
+        throw Ssh1001CoreError.invalidResponse
     }
 
     private static func withCStringPointer<R>(_ string: String, _ body: (UnsafeMutablePointer<CChar>) -> R) -> R {

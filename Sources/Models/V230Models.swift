@@ -106,14 +106,11 @@ struct SetipProvinceInfo: Codable, Identifiable, Equatable, Hashable, Sendable {
         SetipProvinceInfo(index: 28, code: "620000", name: "甘肃", short: "gs"),
         SetipProvinceInfo(index: 29, code: "630000", name: "青海", short: "qh"),
         SetipProvinceInfo(index: 30, code: "640000", name: "宁夏", short: "nx"),
-        SetipProvinceInfo(index: 31, code: "650000", name: "新疆", short: "xj"),
-        SetipProvinceInfo(index: 32, code: "710000", name: "台湾", short: "tw"),
-        SetipProvinceInfo(index: 33, code: "810000", name: "香港", short: "hk"),
-        SetipProvinceInfo(index: 34, code: "820000", name: "澳门", short: "mo")
+        SetipProvinceInfo(index: 31, code: "650000", name: "新疆", short: "xj")
     ]
 
     private static let nameByShort: [String: String] = {
-        var map: [String: String] = ["china": "全国除港澳台", "cn": "全国"]
+        var map: [String: String] = ["china": "全国"]
         for item in defaultCatalog {
             map[item.short] = item.name
             map[item.code] = item.name
@@ -356,11 +353,15 @@ struct SetipListCacheStatus: Codable, Equatable, Hashable, Sendable {
 struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
     var serverId: String
     var installed: Bool
+    var legacyDetected: Bool
+    var hasResiduals: Bool
     var version: String
     var localScriptVersion: String?
     var needsScriptUpgrade: Bool?
+    var arch: String
     var mode: String
     var paused: Bool
+    var unconfirmed: Bool
     var enableCron: Bool
     var rules: [SetipRuleSpec]
     var forwards: [SetipPortForwardSpec]
@@ -377,11 +378,15 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
     init(
         serverId: String = "",
         installed: Bool = false,
+        legacyDetected: Bool = false,
+        hasResiduals: Bool = false,
         version: String = "",
         localScriptVersion: String? = nil,
         needsScriptUpgrade: Bool? = nil,
+        arch: String = "",
         mode: String = "local",
         paused: Bool = false,
+        unconfirmed: Bool = false,
         enableCron: Bool = false,
         rules: [SetipRuleSpec] = [],
         forwards: [SetipPortForwardSpec] = [],
@@ -397,11 +402,15 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
     ) {
         self.serverId = serverId
         self.installed = installed
+        self.legacyDetected = legacyDetected
+        self.hasResiduals = hasResiduals
         self.version = version
         self.localScriptVersion = localScriptVersion
         self.needsScriptUpgrade = needsScriptUpgrade
+        self.arch = arch
         self.mode = mode
         self.paused = paused
+        self.unconfirmed = unconfirmed
         self.enableCron = enableCron
         self.rules = rules
         self.forwards = forwards
@@ -417,7 +426,8 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case serverId, installed, version, localScriptVersion, needsScriptUpgrade, mode, paused, enableCron
+        case serverId, installed, legacyDetected, hasResiduals, version, localScriptVersion, needsScriptUpgrade
+        case arch, mode, paused, unconfirmed, enableCron
         case rules, forwards, whitelistV4, whitelistV6, enableNpm, npmGroups, npmCfRealIp
         case cacheFileCount, serverListUpdatedAt, localListUpdatedAt, needsListPush
     }
@@ -426,12 +436,16 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         serverId = c.decodeString(.serverId)
         installed = c.decodeBool(.installed)
+        legacyDetected = c.decodeBool(.legacyDetected)
+        hasResiduals = c.decodeBool(.hasResiduals)
         version = c.decodeString(.version)
         localScriptVersion = try? c.decodeIfPresent(String.self, forKey: .localScriptVersion)
         needsScriptUpgrade = try? c.decodeIfPresent(Bool.self, forKey: .needsScriptUpgrade)
+        arch = c.decodeString(.arch)
         let rawMode = c.decodeString(.mode, default: "local")
         mode = rawMode == "server" ? "server" : "local"
         paused = c.decodeBool(.paused)
+        unconfirmed = c.decodeBool(.unconfirmed)
         enableCron = c.decodeBool(.enableCron)
         rules = c.decodeArray(.rules)
         forwards = c.decodeArray(.forwards)
@@ -506,6 +520,8 @@ struct ComposeImageUpdateItem: Codable, Equatable, Hashable, Sendable {
     var image: String
     var localDigest: String
     var remoteDigest: String
+    var localCreated: String
+    var remoteCreated: String
     var hasUpdate: Bool
 
     init(
@@ -513,17 +529,21 @@ struct ComposeImageUpdateItem: Codable, Equatable, Hashable, Sendable {
         image: String = "",
         localDigest: String = "",
         remoteDigest: String = "",
+        localCreated: String = "",
+        remoteCreated: String = "",
         hasUpdate: Bool = false
     ) {
         self.service = service
         self.image = image
         self.localDigest = localDigest
         self.remoteDigest = remoteDigest
+        self.localCreated = localCreated
+        self.remoteCreated = remoteCreated
         self.hasUpdate = hasUpdate
     }
 
     enum CodingKeys: String, CodingKey {
-        case service, image, localDigest, remoteDigest, hasUpdate
+        case service, image, localDigest, remoteDigest, localCreated, remoteCreated, hasUpdate
     }
 
     init(from decoder: Decoder) throws {
@@ -532,6 +552,8 @@ struct ComposeImageUpdateItem: Codable, Equatable, Hashable, Sendable {
         image = c.decodeString(.image)
         localDigest = c.decodeString(.localDigest)
         remoteDigest = c.decodeString(.remoteDigest)
+        localCreated = c.decodeString(.localCreated)
+        remoteCreated = c.decodeString(.remoteCreated)
         hasUpdate = c.decodeBool(.hasUpdate)
     }
 }
@@ -584,6 +606,7 @@ struct ComposeUpdateProgressEvent: Codable, Equatable, Hashable, Sendable {
     var message: String
     var done: Bool
     var error: String
+    var warning: String
 
     init(
         sessionId: String = "",
@@ -593,7 +616,8 @@ struct ComposeUpdateProgressEvent: Codable, Equatable, Hashable, Sendable {
         percent: Int = 0,
         message: String = "",
         done: Bool = false,
-        error: String = ""
+        error: String = "",
+        warning: String = ""
     ) {
         self.sessionId = sessionId
         self.dir = dir
@@ -603,10 +627,11 @@ struct ComposeUpdateProgressEvent: Codable, Equatable, Hashable, Sendable {
         self.message = message
         self.done = done
         self.error = error
+        self.warning = warning
     }
 
     enum CodingKeys: String, CodingKey {
-        case sessionId, dir, mode, stage, percent, message, done, error
+        case sessionId, dir, mode, stage, percent, message, done, error, warning
     }
 
     init(from decoder: Decoder) throws {
@@ -619,5 +644,6 @@ struct ComposeUpdateProgressEvent: Codable, Equatable, Hashable, Sendable {
         message = c.decodeString(.message)
         done = c.decodeBool(.done)
         error = c.decodeString(.error)
+        warning = c.decodeString(.warning)
     }
 }

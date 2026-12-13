@@ -13,7 +13,7 @@ final class SyncStore: ObservableObject {
     @Published var pendingSyncPreview: SyncReceivePreview? = nil
     @Published var pendingInboxItemForPreview: SyncInboxItem? = nil
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
     var syncInboxSeq: UInt64 = 0
@@ -21,7 +21,7 @@ final class SyncStore: ObservableObject {
     /// Called after imported data changed the vault (preview or inbox apply).
     var onDataImported: (() async -> Void)?
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
         self.core = core
         self.lock = lock
         self.toast = toast

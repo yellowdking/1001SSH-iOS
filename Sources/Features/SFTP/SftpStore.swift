@@ -16,13 +16,13 @@ final class SftpStore: ObservableObject {
     @Published var lastPeerDoneSessionId: String = ""
     @Published var lastPeerDoneDir: String = ""
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     /// Staging directory inside the app sandbox; set after core bootstrap.
     var tempDir: URL = FileManager.default.temporaryDirectory
     private var transferCleanupTasks: [String: Task<Void, Never>] = [:]
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore) {
         self.core = core
         self.lock = lock
     }

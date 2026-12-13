@@ -35,7 +35,7 @@ enum AuthType: String, Codable, CaseIterable, Hashable, Sendable {
         switch self {
         case .password: return "密码"
         case .key: return "密钥"
-        case .both: return "密码 + 密钥"
+        case .both: return "密钥+密码"
         }
     }
 
@@ -202,7 +202,7 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
         id: String = "",
         name: String = "",
         group: String = "",
-        color: String = "#38BDF8",
+        color: String = "#1A6E72",
         host: String = "",
         port: Int = 22,
         username: String = "root",
@@ -257,7 +257,7 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
         id = c.decodeString(.id)
         name = c.decodeString(.name)
         group = c.decodeString(.group)
-        color = c.decodeString(.color, default: "#38BDF8")
+        color = c.decodeString(.color, default: "#1A6E72")
         host = c.decodeString(.host)
         port = c.decodeInt(.port, default: 22)
         username = c.decodeString(.username, default: "root")
@@ -407,7 +407,7 @@ struct ServerSaveRequest: Codable, Equatable, Hashable, Sendable {
     var notes: String
 
     init(
-        id: String = "", name: String = "", group: String = "", color: String = "#38BDF8",
+        id: String = "", name: String = "", group: String = "", color: String = "#1A6E72",
         host: String = "", port: Int = 22, username: String = "root", authType: AuthType = .password,
         password: String = "", keepExistingPassword: Bool = false, sshKeyId: String = "",
         proxy: ProxySaveReq = ProxySaveReq(), jumpHost: JumpSaveReq = JumpSaveReq(),
@@ -432,7 +432,7 @@ struct ServerSaveRequest: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.decodeString(.id); name = c.decodeString(.name); group = c.decodeString(.group)
-        color = c.decodeString(.color, default: "#38BDF8"); host = c.decodeString(.host)
+        color = c.decodeString(.color, default: "#1A6E72"); host = c.decodeString(.host)
         port = c.decodeInt(.port, default: 22); username = c.decodeString(.username, default: "root")
         authType = (try? c.decodeIfPresent(AuthType.self, forKey: .authType)) ?? .password
         password = c.decodeString(.password); keepExistingPassword = c.decodeBool(.keepExistingPassword)

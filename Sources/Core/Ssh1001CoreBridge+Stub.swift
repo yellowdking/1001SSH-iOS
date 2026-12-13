@@ -1,7 +1,7 @@
 import Foundation
 
-#if !canImport(GravityCore)
-final class GravityCoreStubState {
+#if !canImport(Ssh1001Core)
+final class Ssh1001CoreStubState {
     struct SnapshotBackup {
         let info: VaultSnapshotInfo
         let servers: [ServerView]
@@ -25,7 +25,7 @@ final class GravityCoreStubState {
     var setipConfigs: [String: SetipServerConfig] = [:]
     var setipCacheReady: Bool = false
     var setipCacheUpdatedAt: String = ""
-    var setipScriptVersion: String = "2.1.0"
+    var setipScriptVersion: String = "3.2.4"
     var remoteProxies: [String: RemoteProxyStatus] = [:]
 
     func resetForInit(dataDir: String) {
@@ -48,7 +48,7 @@ final class GravityCoreStubState {
         setipConfigs.removeAll()
         setipCacheReady = false
         setipCacheUpdatedAt = ""
-        setipScriptVersion = "2.1.0"
+        setipScriptVersion = "3.2.4"
         remoteProxies.removeAll()
     }
 
@@ -75,7 +75,7 @@ final class GravityCoreStubState {
     }
 }
 
-extension GravityCoreBridge {
+extension Ssh1001CoreBridge {
     func invokeStubJSON(method: String, payloadJSON: String) throws -> String {
         stateLock.lock()
         defer { stateLock.unlock() }
@@ -138,7 +138,7 @@ extension GravityCoreBridge {
             let req = try JSONDecoder().decode(ServerSaveRequest.self, from: pData)
             let id = req.id.isEmpty ? UUID().uuidString : req.id
             let sanitizedTmux = String(req.tmuxSessionName.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }.prefix(32))
-            let tmuxName = req.tmuxAutoAttach && sanitizedTmux.isEmpty ? "gssh" : sanitizedTmux
+            let tmuxName = req.tmuxAutoAttach && sanitizedTmux.isEmpty ? "main" : sanitizedTmux
             let view = ServerView(
                 id: id, name: req.name, group: req.group, color: req.color,
                 host: req.host, port: req.port, username: req.username, authType: req.authType,
@@ -166,12 +166,33 @@ extension GravityCoreBridge {
             let finalName = String(cleaned.prefix(128)).trimmingCharacters(in: .whitespacesAndNewlines)
             if finalName.isEmpty { return fail("密钥名称不能为空") }
             guard let idx = stub.keys.firstIndex(where: { $0.id == req.id }) else { return fail("SSH 密钥不存在") }
+            if stub.keys[idx].usageCount > 0 { return fail("密钥已关联服务器，请先解锁后再重命名") }
             stub.keys[idx].name = finalName
             return try ok(stub.keys[idx])
         case "deleteSSHKey":
             let dict = (try? JSONDecoder().decode([String: String].self, from: pData)) ?? [:]
+            if let target = stub.keys.first(where: { $0.id == dict["id"] }), target.usageCount > 0 {
+                return fail("密钥已关联服务器，请先解锁改用密码认证")
+            }
             stub.keys.removeAll { $0.id == dict["id"] }
             return try ok(true)
+        case "unlockSSHKeyToPassword":
+            let req = try JSONDecoder().decode(UnlockKeyToPasswordPayload.self, from: pData)
+            let cleanPw = req.password.filter { $0 != "\0" && $0 != "\r" && $0 != "\n" }
+            if cleanPw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return fail("新密码不能为空") }
+            let ids = req.serverIds.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+            if ids.isEmpty { return fail("请至少选择一台目标服务器") }
+            for sid in ids {
+                if let sIdx = stub.servers.firstIndex(where: { $0.id == sid }), stub.servers[sIdx].sshKeyId == req.keyId {
+                    stub.servers[sIdx].authType = .password
+                    stub.servers[sIdx].sshKeyId = ""
+                    stub.servers[sIdx].hasPassword = true
+                }
+            }
+            if let kIdx = stub.keys.firstIndex(where: { $0.id == req.keyId }) {
+                stub.keys[kIdx].usageCount = stub.servers.filter { $0.sshKeyId == req.keyId }.count
+            }
+            return try ok(ids.map { KeyDeployResult(serverId: $0, serverName: $0, ok: true, message: "已解锁并切换为密码登录") })
         case "deploySSHKey":
             let req = try JSONDecoder().decode(DeployKeyPayload.self, from: pData)
             if req.newPort != 0 && !(1...65535).contains(req.newPort) { return fail("端口无效 (1-65535)") }
@@ -192,8 +213,9 @@ extension GravityCoreBridge {
         case "getSSHCacheInfo":
             return try ok(SSHCacheInfo())
         case "getSyncOverview":
+            let label = AgDevice.defaultDeviceLabel
             return try ok(SyncOverview(
-                localDeviceLabel: "iPhone",
+                localDeviceLabel: label,
                 serverCount: stub.servers.count,
                 keyCount: stub.keys.count,
                 shortcutCount: stub.shortcuts.count,
@@ -418,7 +440,7 @@ extension GravityCoreBridge {
             for raw in rawTokens {
                 let tok = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 if tok.isEmpty { continue }
-                if tok == "china" || tok == "cn" {
+                if tok == "china" {
                     if !normalized.contains(tok) { normalized.append(tok) }
                 } else if let match = SetipProvinceInfo.defaultCatalog.first(where: {
                     $0.short == tok || $0.code == tok || $0.name == raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -526,12 +548,22 @@ extension GravityCoreBridge {
             ))
         case "composeRunUpdate":
             return try okVal(true)
-        case "dockerProxyPullImage":
+        case "dockerProxyPullImage", "dockerDirectPullImage":
             struct Req: Decodable { let sessionId: String?; let image: String? }
             let req = try? JSONDecoder().decode(Req.self, from: pData)
             let img = (req?.image ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if img.isEmpty { return fail("镜像名称不能为空") }
             return try okVal(true)
+        case "checkDockerUpdates":
+            struct Req: Decodable { let sessionId: String? }
+            let req = try? JSONDecoder().decode(Req.self, from: pData)
+            return try okVal(DockerUpdateSummary(
+                sessionId: req?.sessionId ?? "",
+                dockerAvailable: true,
+                totalChecked: 0,
+                updatableCount: 0,
+                items: []
+            ))
         case "sessionProxyGetStatus":
             struct Req: Decodable { let sessionId: String? }
             let req = try? JSONDecoder().decode(Req.self, from: pData)

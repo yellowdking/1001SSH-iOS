@@ -9,10 +9,10 @@ import "C"
 
 import "unsafe"
 
-const platformRepo = "yellowdking/GravitySSH-iOS"
+const platformRepo = "yellowdking/1001SSH-iOS"
 
-//export GravityCoreInit
-func GravityCoreInit(dataDir, tempDir, deviceName, appVersion, deviceKeyHex *C.char) *C.char {
+//export Ssh1001CoreInit
+func Ssh1001CoreInit(dataDir, tempDir, deviceName, appVersion, deviceKeyHex *C.char) *C.char {
 	res := globalEngine.InitSimple(
 		cStr(dataDir),
 		cStr(tempDir),
@@ -24,14 +24,14 @@ func GravityCoreInit(dataDir, tempDir, deviceName, appVersion, deviceKeyHex *C.c
 	return C.CString(res)
 }
 
-//export GravityCoreCallJSON
-func GravityCoreCallJSON(method, payloadJSON *C.char) *C.char {
+//export Ssh1001CoreCallJSON
+func Ssh1001CoreCallJSON(method, payloadJSON *C.char) *C.char {
 	res := globalEngine.CallJSON(cStr(method), cStr(payloadJSON))
 	return C.CString(res)
 }
 
-//export GravityCoreWriteInput
-func GravityCoreWriteInput(sessionID, data *C.char, length C.int) C.int {
+//export Ssh1001CoreWriteInput
+func Ssh1001CoreWriteInput(sessionID, data *C.char, length C.int) C.int {
 	if sessionID == nil {
 		return -1
 	}
@@ -43,19 +43,19 @@ func GravityCoreWriteInput(sessionID, data *C.char, length C.int) C.int {
 	return C.int(globalEngine.WriteInput(C.GoString(sessionID), raw))
 }
 
-//export GravityCoreWaitEvents
-func GravityCoreWaitEvents(timeoutMs, maxBatch C.int) *C.char {
+//export Ssh1001CoreWaitEvents
+func Ssh1001CoreWaitEvents(timeoutMs, maxBatch C.int) *C.char {
 	res := globalEngine.WaitEvents(int(timeoutMs), int(maxBatch))
 	return C.CString(res)
 }
 
-//export GravityCoreSetSuspended
-func GravityCoreSetSuspended(suspended C.int) {
+//export Ssh1001CoreSetSuspended
+func Ssh1001CoreSetSuspended(suspended C.int) {
 	globalEngine.SetSuspended(suspended != 0)
 }
 
-//export GravityCoreFree
-func GravityCoreFree(ptr *C.char) {
+//export Ssh1001CoreFree
+func Ssh1001CoreFree(ptr *C.char) {
 	if ptr != nil {
 		C.free(unsafe.Pointer(ptr))
 	}

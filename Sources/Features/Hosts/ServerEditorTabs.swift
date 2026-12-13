@@ -341,7 +341,7 @@ struct ServerAdvancedTabView: View {
                     if draft.tmuxAutoAttach {
                         AgTextField(
                             label: "会话名",
-                            placeholder: "gssh",
+                            placeholder: "ssh1001",
                             text: Binding(
                                 get: { draft.tmuxSessionName },
                                 set: { draft.tmuxSessionName = $0; onFieldChanged() }
@@ -384,7 +384,7 @@ private struct ServerKeySelectorSection: View {
         VStack(alignment: .leading, spacing: 7) {
             ServerSectionLabel(title)
             if keys.isEmpty {
-                Text("暂无密钥，请前往「设置 → 密钥」添加")
+                Text("暂无密钥")
                     .font(.system(size: 13))
                     .foregroundColor(AgPalette.textMuted)
             } else {

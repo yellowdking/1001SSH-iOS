@@ -10,12 +10,12 @@ final class ToolsStore: ObservableObject {
     @Published var templates: [BuiltinTemplate] = []
     @Published var history: [CommandRecord] = []
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
     private let terminal: TerminalStore
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter, terminal: TerminalStore) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, terminal: TerminalStore) {
         self.core = core
         self.lock = lock
         self.toast = toast

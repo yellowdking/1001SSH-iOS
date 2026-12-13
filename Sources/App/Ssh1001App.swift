@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct GravitySSHApp: App {
+struct Ssh1001App: App {
     private static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
     @StateObject private var app = AppCoordinator()
@@ -35,7 +35,7 @@ private struct AppContent: View {
 
     var body: some View {
         ZStack {
-            GravityRootView()
+            Ssh1001RootView()
                 .injectStores(app)
 
             if lock.showPrivacyShield {
@@ -45,7 +45,7 @@ private struct AppContent: View {
                     .zIndex(999)
             }
         }
-        .preferredColorScheme(settingsStore.activeSkin.isLight ? .light : .dark)
+        .preferredColorScheme(.light)
         .animation(.easeOut(duration: 0.15), value: lock.showPrivacyShield)
     }
 }
@@ -58,20 +58,8 @@ private struct PrivacyShieldOverlay: View {
             AgWorkspaceBackgroundView(skin: skin)
 
             VStack(spacing: 14) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(AgPalette.card)
-                        .frame(width: 64, height: 64)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                .strokeBorder(AgPalette.borderStrong, lineWidth: 1)
-                        )
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundColor(AgPalette.indigo)
-                }
-
-                Text("GravitySSH")
+                AgBrandIcon(size: 58)
+                Text("1001SSH")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundColor(AgPalette.textPrimary)
             }

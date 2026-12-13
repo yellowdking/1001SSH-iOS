@@ -265,6 +265,42 @@ private final class QRCameraViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+        syncPreviewOrientation()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { [weak self] _ in
+            guard let self else { return }
+            self.previewLayer?.frame = self.view.bounds
+            self.syncPreviewOrientation()
+        })
+    }
+
+    private func syncPreviewOrientation() {
+        guard let connection = previewLayer?.connection else { return }
+        let orientation = view.window?.windowScene?.interfaceOrientation ?? .portrait
+        if #available(iOS 17.0, *) {
+            let angle: CGFloat
+            switch orientation {
+            case .landscapeLeft: angle = 180
+            case .landscapeRight: angle = 0
+            case .portraitUpsideDown: angle = 270
+            default: angle = 90
+            }
+            if connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+        } else if connection.isVideoOrientationSupported {
+            let videoOrientation: AVCaptureVideoOrientation
+            switch orientation {
+            case .landscapeLeft: videoOrientation = .landscapeLeft
+            case .landscapeRight: videoOrientation = .landscapeRight
+            case .portraitUpsideDown: videoOrientation = .portraitUpsideDown
+            default: videoOrientation = .portrait
+            }
+            connection.videoOrientation = videoOrientation
+        }
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -282,7 +318,7 @@ private final class QRCameraSessionEngine: NSObject, AVCaptureMetadataOutputObje
     let session = AVCaptureSession()
     var onCodeDetected: ((String) -> Void)?
 
-    private let sessionQueue = DispatchQueue(label: "com.yellowdking.gravityssh.qr.camera")
+    private let sessionQueue = DispatchQueue(label: "com.ssh1001.ios.qr.camera")
     private let lock = NSLock()
     private var configured = false
     private var didEmit = false

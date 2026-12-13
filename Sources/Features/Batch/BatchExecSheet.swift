@@ -7,6 +7,7 @@ struct BatchExecSheet: View {
     @EnvironmentObject private var tools: ToolsStore
     @EnvironmentObject private var toast: ToastCenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @State private var selectedGroup: String = ""
     @State private var selectedServerIds: Set<String> = []
@@ -32,16 +33,40 @@ struct BatchExecSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    hostSelectionCard
-                    commandCard
+            Group {
+                if horizontalSizeClass == .regular {
+                    HStack(alignment: .top, spacing: 14) {
+                        ScrollView {
+                            hostSelectionCard
+                                .padding(.leading, 14)
+                                .padding(.vertical, 14)
+                        }
+                        .frame(width: 310)
 
-                    if !batch.results.isEmpty {
-                        resultsSection
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) {
+                                commandCard
+                                if !batch.results.isEmpty {
+                                    resultsSection
+                                }
+                            }
+                            .padding(.trailing, 14)
+                            .padding(.vertical, 14)
+                        }
+                    }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            hostSelectionCard
+                            commandCard
+
+                            if !batch.results.isEmpty {
+                                resultsSection
+                            }
+                        }
+                        .padding(14)
                     }
                 }
-                .padding(14)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AgPalette.bg.ignoresSafeArea())
@@ -59,6 +84,7 @@ struct BatchExecSheet: View {
                 }
             }
         }
+        .agAdaptiveSheet(wide: true)
     }
 
     private var hostSelectionCard: some View {

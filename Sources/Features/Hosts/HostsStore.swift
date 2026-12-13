@@ -7,12 +7,12 @@ final class HostsStore: ObservableObject {
     @Published var latencies: [String: ServerLatencyResult] = [:]
     @Published var isProbingLatency: Bool = false
 
-    nonisolated let core: GravityCoreBridge
+    nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
     let toast: ToastCenter
     var onServerDeleted: (() async -> Void)?
 
-    init(core: GravityCoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
+    init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
         self.core = core
         self.lock = lock
         self.toast = toast

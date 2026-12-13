@@ -1,23 +1,23 @@
 import Foundation
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
 final class V220FeaturesTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-v220-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v220-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await GravityCoreBridge.shared.initialize(
+        let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v220-\(tag)",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()

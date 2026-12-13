@@ -1,8 +1,8 @@
 import Foundation
 import XCTest
-@testable import GravitySSH
+@testable import Ssh1001
 
-final class GravityCoreBridgeTests: XCTestCase {
+final class Ssh1001CoreBridgeTests: XCTestCase {
 
     func testDeployKeyPayloadEncodingAndDeploySSHKeyNewPortContract() async throws {
         let payload = DeployKeyPayload(keyId: "key-01", serverIds: ["srv-a", "srv-b"], newPort: 22222)
@@ -20,7 +20,7 @@ final class GravityCoreBridgeTests: XCTestCase {
         XCTAssertEqual(clearObj["clearOldKeys"] as? Bool, true)
 
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-deploytest-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-deploytest-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -28,28 +28,28 @@ final class GravityCoreBridgeTests: XCTestCase {
         defer { try? fm.removeItem(at: rootDir) }
 
         let deviceKeyHex = String(repeating: "b6", count: 32)
-        _ = try await GravityCoreBridge.shared.initialize(
+        _ = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-iPad",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: deviceKeyHex
         )
 
-        if GravityCoreBridge.isNativeCoreLinked {
+        if Ssh1001CoreBridge.isNativeCoreLinked {
             struct GenKeyReq: Codable, Sendable {
                 let name: String
                 let algorithm: String
                 let passphrase: String
                 let comment: String
             }
-            let key: SSHKeyMeta = try await GravityCoreBridge.shared.call(
+            let key: SSHKeyMeta = try await Ssh1001CoreBridge.shared.call(
                 "generateSSHKey",
                 GenKeyReq(name: "Deploy-Test-Key", algorithm: "ed25519", passphrase: "", comment: "xctest")
             )
             do {
                 // Valid newPort (0 and 22222) against missing server returns structured KeyDeployResult(ok: false)
-                let resDefaultPort: [KeyDeployResult] = try await GravityCoreBridge.shared.call(
+                let resDefaultPort: [KeyDeployResult] = try await Ssh1001CoreBridge.shared.call(
                     "deploySSHKey",
                     DeployKeyPayload(keyId: key.id, serverIds: ["missing-srv"], newPort: 0)
                 )
@@ -57,7 +57,7 @@ final class GravityCoreBridgeTests: XCTestCase {
                 XCTAssertEqual(resDefaultPort.first?.serverId, "missing-srv")
                 XCTAssertEqual(resDefaultPort.first?.ok, false)
 
-                let resCustomPort: [KeyDeployResult] = try await GravityCoreBridge.shared.call(
+                let resCustomPort: [KeyDeployResult] = try await Ssh1001CoreBridge.shared.call(
                     "deploySSHKey",
                     DeployKeyPayload(keyId: key.id, serverIds: ["missing-srv"], newPort: 22222)
                 )
@@ -65,7 +65,7 @@ final class GravityCoreBridgeTests: XCTestCase {
                 XCTAssertEqual(resCustomPort.first?.serverId, "missing-srv")
                 XCTAssertEqual(resCustomPort.first?.ok, false)
 
-                let resClearOld: [KeyDeployResult] = try await GravityCoreBridge.shared.call(
+                let resClearOld: [KeyDeployResult] = try await Ssh1001CoreBridge.shared.call(
                     "deploySSHKey",
                     DeployKeyPayload(keyId: key.id, serverIds: ["missing-srv"], newPort: 0, clearOldKeys: true)
                 )
@@ -74,7 +74,7 @@ final class GravityCoreBridgeTests: XCTestCase {
 
                 // Empty serverIds must be rejected by Go RPC validation
                 do {
-                    let _: [KeyDeployResult] = try await GravityCoreBridge.shared.call(
+                    let _: [KeyDeployResult] = try await Ssh1001CoreBridge.shared.call(
                         "deploySSHKey",
                         DeployKeyPayload(keyId: key.id, serverIds: [], newPort: 0)
                     )
@@ -85,7 +85,7 @@ final class GravityCoreBridgeTests: XCTestCase {
 
                 // Out-of-range newPort must be rejected by Go RPC validation
                 do {
-                    let _: [KeyDeployResult] = try await GravityCoreBridge.shared.call(
+                    let _: [KeyDeployResult] = try await Ssh1001CoreBridge.shared.call(
                         "deploySSHKey",
                         DeployKeyPayload(keyId: key.id, serverIds: ["missing-srv"], newPort: 70000)
                     )
@@ -94,9 +94,9 @@ final class GravityCoreBridgeTests: XCTestCase {
                     XCTAssertFalse(error.localizedDescription.isEmpty)
                 }
 
-                let _: Bool = try await GravityCoreBridge.shared.call("deleteSSHKey", ["id": key.id])
+                let _: Bool = try await Ssh1001CoreBridge.shared.call("deleteSSHKey", ["id": key.id])
             } catch {
-                let _: Bool? = try? await GravityCoreBridge.shared.call("deleteSSHKey", ["id": key.id])
+                let _: Bool? = try? await Ssh1001CoreBridge.shared.call("deleteSSHKey", ["id": key.id])
                 throw error
             }
         }
@@ -175,18 +175,18 @@ final class GravityCoreBridgeTests: XCTestCase {
     @MainActor
     func testSyncPreviewFailurePreservesPendingStateAndInboxSeqUpdates() async throws {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-syncprev-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-syncprev-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: rootDir) }
 
-        _ = try await GravityCoreBridge.shared.initialize(
+        _ = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-Sync",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: "d8", count: 32)
         )
 
@@ -204,13 +204,13 @@ final class GravityCoreBridgeTests: XCTestCase {
         XCTAssertFalse(emptyInboxOK)
         XCTAssertEqual(app.sync.pendingInboxItemForPreview?.itemId, "   ")
 
-        let _: Bool? = try? await GravityCoreBridge.shared.callEmpty("lockVault")
+        let _: Bool? = try? await Ssh1001CoreBridge.shared.callEmpty("lockVault")
         let inboxItem = SyncInboxItem(itemId: "missing-inbox-id", msgId: "m-1")
         app.sync.pendingInboxItemForPreview = inboxItem
         let inboxOK = await app.sync.applyInboxItem(itemId: inboxItem.itemId, mode: "merge")
         XCTAssertFalse(inboxOK)
         XCTAssertEqual(app.sync.pendingInboxItemForPreview?.itemId, "missing-inbox-id")
-        let _: Bool? = try? await GravityCoreBridge.shared.call("unlockVault", ["password": ""])
+        let _: Bool? = try? await Ssh1001CoreBridge.shared.call("unlockVault", ["password": ""])
 
         let seqBefore = app.sync.syncInboxSeq
         let inboxJSON = """
@@ -236,18 +236,18 @@ final class GravityCoreBridgeTests: XCTestCase {
         XCTAssertEqual(renameObj["name"] as? String, "香港节点")
 
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-keyrename-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-keyrename-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: rootDir) }
 
-        _ = try await GravityCoreBridge.shared.initialize(
+        _ = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-iPhone",
-            appVersion: "2.5.4",
+            appVersion: "2.7.8",
             deviceKeyHex: String(repeating: "c7", count: 32)
         )
 
@@ -275,7 +275,7 @@ final class GravityCoreBridgeTests: XCTestCase {
     @MainActor
     func testLockedVaultDropsStaleEventsAndControllerRebindThreadSafety() throws {
         let app = AppCoordinator()
-        XCTAssertEqual(app.settings.appVersion, "2.5.4")
+        XCTAssertEqual(app.settings.appVersion, "2.7.8")
         let epochBefore = app.lock.loadEpoch
         app.sftp.activeTransfers["t-1"] = TransferProgress(transferId: "t-1", sessionId: "s-1", status: "running")
 
@@ -347,34 +347,34 @@ final class GravityCoreBridgeTests: XCTestCase {
         XCTAssertEqual(summary.entries.first?.isError, true)
 
         try await initCore(tag: "diag", keyByte: "e9")
-        let live: DiagnosticSummary = try await GravityCoreBridge.shared.call("getDiagnostics", ["limit": 20])
+        let live: DiagnosticSummary = try await Ssh1001CoreBridge.shared.call("getDiagnostics", ["limit": 20])
         XCTAssertGreaterThanOrEqual(live.totalRecorded, 0)
-        let text: String = try await GravityCoreBridge.shared.call("exportDiagnostics", ["limit": 20])
+        let text: String = try await Ssh1001CoreBridge.shared.call("exportDiagnostics", ["limit": 20])
         XCTAssertNotNil(text)
-        let cleared: Bool = try await GravityCoreBridge.shared.callEmpty("clearDiagnostics")
+        let cleared: Bool = try await Ssh1001CoreBridge.shared.callEmpty("clearDiagnostics")
         XCTAssertTrue(cleared)
-        let after: DiagnosticSummary = try await GravityCoreBridge.shared.call("getDiagnostics", ["limit": 20])
+        let after: DiagnosticSummary = try await Ssh1001CoreBridge.shared.call("getDiagnostics", ["limit": 20])
         XCTAssertEqual(after.errorCount, 0)
     }
 
     func testSchemasRPCReturnsList() async throws {
         try await initCore(tag: "schemas", keyByte: "f1")
         struct AnyJSON: Decodable, Sendable {}
-        let schemas: [AnyJSON] = try await GravityCoreBridge.shared.callEmpty("getSchemas")
-        if GravityCoreBridge.isNativeCoreLinked { XCTAssertFalse(schemas.isEmpty) }
+        let schemas: [AnyJSON] = try await Ssh1001CoreBridge.shared.callEmpty("getSchemas")
+        if Ssh1001CoreBridge.isNativeCoreLinked { XCTAssertFalse(schemas.isEmpty) }
     }
 
     private func initCore(tag: String, keyByte: String) async throws {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("gssh-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
         try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        _ = try await GravityCoreBridge.shared.initialize(
+        _ = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-\(tag)", appVersion: "2.5.4",
+            deviceName: "XCTest-\(tag)", appVersion: "2.7.8",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
     }

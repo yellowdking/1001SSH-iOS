@@ -28,43 +28,18 @@ struct VaultLockView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 20) {
-                Spacer(minLength: 60)
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: 20) {
+                    Spacer(minLength: 20)
 
-                AgCard(borderColor: AgPalette.borderStrong, padding: 20) {
-                    VStack(spacing: 16) {
-                        ZStack {
-                            if AgPalette.currentSkin.isGlass {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(.ultraThinMaterial)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .fill(AgLiquidGlassStyle.cardSheen)
-                                    )
-                                    .frame(width: 56, height: 56)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .strokeBorder(AgLiquidGlassStyle.cardMeniscusRim, lineWidth: 1.2)
-                                    )
-                                    .shadow(color: Color(red: 0, green: 0.48, blue: 1.0).opacity(0.16), radius: 8, x: 0, y: 3)
-                            } else {
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(AgPalette.cardElevated)
-                                    .frame(width: 56, height: 56)
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                            .strokeBorder(AgPalette.borderStrong, lineWidth: 1)
-                                    )
-                            }
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundColor(AgPalette.indigo)
-                        }
+                    AgCard(borderColor: AgPalette.borderStrong, padding: 20) {
+                        VStack(spacing: 16) {
+                            AgBrandIcon(size: 52)
 
-                        Text("保险库已锁定")
-                            .font(.system(size: 19, weight: .semibold))
-                            .foregroundColor(AgPalette.textPrimary)
+                            Text("1001SSH 已锁定")
+                                .font(.system(size: 19, weight: .semibold))
+                                .foregroundColor(AgPalette.textPrimary)
 
                         if lock.lockState.hasPassword {
                             VStack(spacing: 12) {
@@ -106,32 +81,33 @@ struct VaultLockView: View {
                             }
                         }
 
-                        if !lock.lockState.hasPassword && !canUseBiometrics {
-                            AgBanner(text: "当前未启用可用解锁凭据，请重置保险库", color: AgPalette.amber)
-                        }
+                            if !lock.lockState.hasPassword && !canUseBiometrics {
+                                AgBanner(text: "未开启生物识别或锁屏密码", color: AgPalette.amber)
+                            }
 
-                        if let errorMessage, !errorMessage.isEmpty {
-                            AgBanner(text: errorMessage, color: AgPalette.red)
-                        }
+                            if let errorMessage, !errorMessage.isEmpty {
+                                AgBanner(text: errorMessage, color: AgPalette.red)
+                            }
 
-                        Button {
-                            showResetConfirm = true
-                        } label: {
-                            Text("重置保险库")
-                                .font(.system(size: 13))
-                                .foregroundColor(AgPalette.textMuted)
-                                .padding(.top, 4)
+                            Button {
+                                showResetConfirm = true
+                            } label: {
+                                Text("重置")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(AgPalette.textMuted)
+                                    .padding(.top, 4)
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(isBusy)
                         }
-                        .buttonStyle(.plain)
-                        .disabled(isBusy)
                     }
-                }
-                .frame(maxWidth: 420)
+                    .frame(maxWidth: 420)
 
-                Spacer(minLength: 40)
+                    Spacer(minLength: 20)
+                }
+                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, minHeight: max(360, geo.size.height))
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
         }
         .background(AgWorkspaceBackgroundView())
         .task {
@@ -143,13 +119,13 @@ struct VaultLockView: View {
                 passwordFocused = true
             }
         }
-        .alert("重置保险库", isPresented: $showResetConfirm) {
+        .alert("重置", isPresented: $showResetConfirm) {
             Button("取消", role: .cancel) {}
-            Button("备份并重置", role: .destructive) {
+            Button("确认重置", role: .destructive) {
                 performReset()
             }
         } message: {
-            Text("将先备份当前保险库文件，再重建空保险库。确定继续？")
+            Text("确定清空现有配置并重新初始化？")
         }
     }
 

@@ -198,11 +198,8 @@ struct OpsSetipTabView: View {
                 }
 
                 HStack(spacing: 8) {
-                    AgChip(title: "全国除港澳台", selected: selectedRegions == ["china"]) {
+                    AgChip(title: "全国", selected: selectedRegions == ["china"]) {
                         selectedRegions = ["china"]
-                    }
-                    AgChip(title: "全国", selected: selectedRegions == ["cn"]) {
-                        selectedRegions = ["cn"]
                     }
                     Spacer(minLength: 0)
                 }
@@ -422,14 +419,22 @@ struct OpsSetipTabView: View {
     }
 
     private var applyButtonCard: some View {
-        AgPrimaryButton(
-            title: "应用配置",
-            isLoading: ops.applyingSetipSessions.contains(session.sessionId)
-        ) {
-            let cfg = buildCurrentServerConfig()
-            Task {
-                await ops.applySetipConfig(sessionId: session.sessionId, config: cfg)
+        let hasLegacy = inspected?.legacyDetected == true
+        return VStack(alignment: .leading, spacing: 8) {
+            if hasLegacy {
+                AgBanner(text: "检测到旧版规则，请先清理后再应用", color: AgPalette.amber)
             }
+            AgPrimaryButton(
+                title: "应用配置",
+                isLoading: ops.applyingSetipSessions.contains(session.sessionId)
+            ) {
+                let cfg = buildCurrentServerConfig()
+                Task {
+                    await ops.applySetipConfig(sessionId: session.sessionId, config: cfg)
+                }
+            }
+            .disabled(hasLegacy)
+            .opacity(hasLegacy ? 0.45 : 1.0)
         }
     }
 
@@ -507,8 +512,9 @@ struct OpsSetipTabView: View {
                 .split(whereSeparator: { $0 == "," || $0 == "_" || $0 == " " })
                 .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
                 .filter { !$0.isEmpty }
+                .map { $0 == "cn" ? "china" : $0 }
             if !parsed.isEmpty {
-                selectedRegions = parsed
+                selectedRegions = Array(NSOrderedSet(array: parsed)) as? [String] ?? parsed
             }
         }
     }

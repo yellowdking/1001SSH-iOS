@@ -13,9 +13,14 @@ struct TunnelsView: View {
     @EnvironmentObject private var hosts: HostsStore
     @EnvironmentObject private var toast: ToastCenter
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var initialServerId: String? = nil
     var presentedAsSheet: Bool = false
+
+    private var twoColumnGrid: [GridItem] {
+        [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
+    }
 
     @State private var selectedServerId: String = ""
     @State private var editorContext: TunnelEditorContext?
@@ -53,6 +58,8 @@ struct TunnelsView: View {
         .sheet(item: $editorContext) { ctx in
             TunnelEditorSheet(initial: ctx.rule, isNew: ctx.isNew)
                 .injectStores(app)
+                .agCompactDetents([.medium, .large])
+                .agAdaptiveSheet(wide: false)
         }
         .alert(
             "删除隧道",
@@ -89,14 +96,26 @@ struct TunnelsView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 10) {
-                        ForEach(visibleTunnels) { item in
-                            tunnelCard(item)
+                    AgReadableContainer(maxWidth: 960) {
+                        Group {
+                            if horizontalSizeClass == .regular {
+                                LazyVGrid(columns: twoColumnGrid, spacing: 10) {
+                                    ForEach(visibleTunnels) { item in
+                                        tunnelCard(item)
+                                    }
+                                }
+                            } else {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(visibleTunnels) { item in
+                                        tunnelCard(item)
+                                    }
+                                }
+                            }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+                        .padding(.bottom, 24)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 10)
-                    .padding(.bottom, 24)
                 }
                 .refreshable {
                     await tunnelsStore.refresh()

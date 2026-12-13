@@ -83,7 +83,7 @@ struct SettingsView: View {
 
     private var displayVersion: String {
         let trimmed = settingsStore.appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "v2.5.4" }
+        if trimmed.isEmpty { return "v2.7.8" }
         return trimmed.lowercased().hasPrefix("v") ? trimmed : "v\(trimmed)"
     }
 
@@ -94,20 +94,21 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
-                    appearanceSkinCard
-                    navigationCardsSection
-                    appProxyCard
-                    SettingsSecurityCard()
-                    SnapshotsSectionView()
-                    touchCursorCard
-                    terminalDisplayCard
-                    updateCheckCard
-                    DiagnosticsSectionView()
+                AgReadableContainer(maxWidth: 760) {
+                    VStack(spacing: 12) {
+                        navigationCardsSection
+                        appProxyCard
+                        SettingsSecurityCard()
+                        SnapshotsSectionView()
+                        touchCursorCard
+                        terminalDisplayCard
+                        updateCheckCard
+                        DiagnosticsSectionView()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 12)
+                    .padding(.bottom, 28)
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 28)
             }
             .background(AgWorkspaceBackgroundView(skin: settingsStore.activeSkin))
             .navigationTitle("设置")
@@ -148,90 +149,6 @@ struct SettingsView: View {
         .onChange(of: settingsStore.settings.terminalFontSize) { newValue in
             if !isDraggingFontSlider {
                 fontSizeDraft = Double(newValue)
-            }
-        }
-    }
-
-    private var appearanceSkinCard: some View {
-        AgCard {
-            VStack(alignment: .leading, spacing: 11) {
-                Text("外观皮肤")
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundColor(AgPalette.textPrimary)
-
-                LazyVGrid(
-                    columns: [
-                        GridItem(.flexible(), spacing: 9),
-                        GridItem(.flexible(), spacing: 9)
-                    ],
-                    spacing: 9
-                ) {
-                    ForEach(AgSkin.allCases, id: \.self) { skin in
-                        let isSelected = settingsStore.activeSkin == skin
-                        let swatches = skin.swatchColors
-                        Button {
-                            guard settingsStore.activeSkin != skin else { return }
-                            AgHaptics.selectionTick()
-                            settingsStore.selectSkin(skin)
-                        } label: {
-                            HStack(spacing: 8) {
-                                HStack(spacing: 3) {
-                                    Circle()
-                                        .fill(swatches.bg)
-                                        .frame(width: 11, height: 11)
-                                        .overlay(
-                                            Circle()
-                                                .strokeBorder(AgPalette.borderStrong, lineWidth: 0.8)
-                                        )
-                                    Circle()
-                                        .fill(swatches.primary)
-                                        .frame(width: 11, height: 11)
-                                    Circle()
-                                        .fill(swatches.accent)
-                                        .frame(width: 11, height: 11)
-                                }
-
-                                Text(skin.label)
-                                    .font(.system(size: 13.5, weight: isSelected ? .semibold : .medium))
-                                    .foregroundColor(isSelected ? AgPalette.textPrimary : AgPalette.textSecondary)
-                                    .lineLimit(1)
-
-                                Spacer(minLength: 0)
-
-                                if isSelected {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundColor(AgPalette.indigo)
-                                }
-                            }
-                            .padding(.horizontal, 11)
-                            .frame(height: 44)
-                            .background {
-                                if AgPalette.currentSkin.isGlass {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .fill(.ultraThinMaterial)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                .fill(isSelected ? AgPalette.indigo.opacity(0.16) : AgPalette.card)
-                                        )
-                                } else {
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .fill(isSelected ? AgPalette.indigo.opacity(skin.isLight ? 0.10 : 0.18) : AgPalette.cardElevated)
-                                }
-                            }
-                            .overlay {
-                                if AgPalette.currentSkin.isGlass && !isSelected {
-                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                        .strokeBorder(AgLiquidGlassStyle.controlMeniscusRim, lineWidth: 1.1)
-                                } else {
-                                    RoundedRectangle(cornerRadius: AgPalette.currentSkin.isGlass ? 12 : 10, style: .continuous)
-                                        .strokeBorder(isSelected ? AgPalette.indigo : AgPalette.border, lineWidth: isSelected ? 1.4 : 1)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
             }
         }
     }
@@ -505,12 +422,12 @@ struct SettingsView: View {
 
                     Slider(
                         value: $fontSizeDraft,
-                        in: 10...22,
+                        in: 10...26,
                         step: 1
                     ) { editing in
                         isDraggingFontSlider = editing
                         if !editing {
-                            let target = min(22, max(10, Int(fontSizeDraft.rounded())))
+                            let target = min(26, max(10, Int(fontSizeDraft.rounded())))
                             if target != settingsStore.settings.terminalFontSize {
                                 var next = settingsStore.settings
                                 next.terminalFontSize = target
