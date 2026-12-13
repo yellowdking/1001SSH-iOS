@@ -444,7 +444,7 @@ private struct ServerCardRow: View {
     private func authBadgeColor(_ type: AuthType) -> Color {
         switch type {
         case .key: return AgPalette.green
-        case .keyAndPassword: return AgPalette.cyan
+        case .both: return AgPalette.cyan
         case .password: return AgPalette.amber
         }
     }
