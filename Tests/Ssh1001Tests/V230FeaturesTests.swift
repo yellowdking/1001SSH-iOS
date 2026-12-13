@@ -182,7 +182,12 @@ final class V230FeaturesTests: XCTestCase {
         app.handleCoreEvent(progRunEnv)
         XCTAssertEqual(app.terminal.activeComposeProgress?.percent, 48)
         XCTAssertEqual(app.terminal.activeComposeProgress?.message, "拉取镜像 48%")
+        XCTAssertNil(app.ops.proxyPullProgressBySession["s-comp"])
+
+        app.ops.proxyPullingKeys.insert("s-comp|/opt/stack")
+        app.handleCoreEvent(progRunEnv)
         XCTAssertEqual(app.ops.proxyPullProgressBySession["s-comp"]?.percent, 48)
+        app.ops.proxyPullingKeys.remove("s-comp|/opt/stack")
 
         let progDoneJSON = """
         {

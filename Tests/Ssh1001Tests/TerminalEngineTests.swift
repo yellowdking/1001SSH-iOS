@@ -194,10 +194,10 @@ final class TerminalEngineTests: XCTestCase {
         XCTAssertTrue(plain.contains("AFTER_DCS"))
         XCTAssertFalse(plain.contains("1$r0m"))
 
-        // KeywordHighlighter handles C1 ST terminator cleanly
+        // KeywordHighlighter handles C1 ST terminator cleanly (Jade Ice uses crisp light-theme ANSI 31m)
         let highlighted = KeywordHighlighter.highlight("\u{1B}]0;title\u{009C}fatal crash")
         XCTAssertTrue(highlighted.contains("fatal"))
-        XCTAssertTrue(highlighted.contains("\u{1B}[38;5;203m"))
+        XCTAssertTrue(highlighted.contains("\u{1B}[31m"))
     }
 
     func testSecretPromptAndAltScreenSuppressLocalInputAndDecckmHomeEnd() {

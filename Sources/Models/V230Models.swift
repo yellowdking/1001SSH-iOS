@@ -110,7 +110,7 @@ struct SetipProvinceInfo: Codable, Identifiable, Equatable, Hashable, Sendable {
     ]
 
     private static let nameByShort: [String: String] = {
-        var map: [String: String] = ["china": "全国"]
+        var map: [String: String] = ["china": "全国", "cn": "全国"]
         for item in defaultCatalog {
             map[item.short] = item.name
             map[item.code] = item.name
