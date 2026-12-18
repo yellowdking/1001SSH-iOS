@@ -48,6 +48,7 @@ struct KeyVaultView: View {
         .background(AgWorkspaceBackgroundView())
         .navigationTitle("密钥")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await keys.refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button("导入") { showImportSheet = true }

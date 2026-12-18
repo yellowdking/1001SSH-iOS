@@ -73,6 +73,21 @@ final class Ssh1001CoreStubState {
         if snapshots.count > 10 { snapshots = Array(snapshots.prefix(10)) }
         return info
     }
+
+    func recomputeKeyUsageCounts() {
+        var usage: [String: Int] = [:]
+        for srv in servers {
+            if srv.authType != .password && !srv.sshKeyId.isEmpty {
+                usage[srv.sshKeyId, default: 0] += 1
+            }
+            if srv.jumpHost.mode == .custom && srv.jumpHost.authType != .password && !srv.jumpHost.sshKeyId.isEmpty {
+                usage[srv.jumpHost.sshKeyId, default: 0] += 1
+            }
+        }
+        for idx in keys.indices {
+            keys[idx].usageCount = usage[keys[idx].id] ?? 0
+        }
+    }
 }
 
 extension Ssh1001CoreBridge {
@@ -139,24 +154,46 @@ extension Ssh1001CoreBridge {
             let id = req.id.isEmpty ? UUID().uuidString : req.id
             let sanitizedTmux = String(req.tmuxSessionName.filter { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }.prefix(32))
             let tmuxName = req.tmuxAutoAttach && sanitizedTmux.isEmpty ? "main" : sanitizedTmux
+            let jumpView = JumpHostView(
+                mode: req.jumpHost.mode,
+                serverId: req.jumpHost.serverId,
+                host: req.jumpHost.host,
+                port: req.jumpHost.port,
+                username: req.jumpHost.username,
+                authType: req.jumpHost.authType,
+                hasPassword: !req.jumpHost.password.isEmpty || req.jumpHost.keepExistingPassword,
+                sshKeyId: req.jumpHost.sshKeyId,
+                useMainProxy: req.jumpHost.useMainProxy
+            )
             let view = ServerView(
                 id: id, name: req.name, group: req.group, color: req.color,
                 host: req.host, port: req.port, username: req.username, authType: req.authType,
                 hasPassword: !req.password.isEmpty || req.keepExistingPassword, sshKeyId: req.sshKeyId,
+                jumpHost: jumpView,
                 timeoutSeconds: req.timeoutSeconds, keepAliveSeconds: req.keepAliveSeconds,
                 defaultRemotePath: req.defaultRemotePath, startupCommand: req.startupCommand,
                 tmuxAutoAttach: req.tmuxAutoAttach, tmuxSessionName: tmuxName, notes: req.notes
             )
             if let idx = stub.servers.firstIndex(where: { $0.id == id }) { stub.servers[idx] = view }
             else { stub.servers.append(view) }
+            stub.recomputeKeyUsageCounts()
             return try ok(view)
         case "deleteServer":
             let dict = (try? JSONDecoder().decode([String: String].self, from: pData)) ?? [:]
+            let deletedId = dict["id"] ?? ""
             stub.makeSnapshot(reason: "删除主机前备份")
-            stub.servers.removeAll { $0.id == dict["id"] }
-            stub.tunnels.removeAll { $0.serverId == dict["id"] }
+            stub.servers.removeAll { $0.id == deletedId }
+            for idx in stub.servers.indices {
+                if stub.servers[idx].jumpHost.mode == .server && stub.servers[idx].jumpHost.serverId == deletedId {
+                    stub.servers[idx].jumpHost.mode = .none
+                    stub.servers[idx].jumpHost.serverId = ""
+                }
+            }
+            stub.tunnels.removeAll { $0.serverId == deletedId }
+            stub.recomputeKeyUsageCounts()
             return try ok(true)
         case "listSSHKeys":
+            stub.recomputeKeyUsageCounts()
             return try ok(stub.keys)
         case "generateSSHKey":
             return try stubGenerateKey(pData: pData, ok: ok)
@@ -166,11 +203,13 @@ extension Ssh1001CoreBridge {
             let finalName = String(cleaned.prefix(128)).trimmingCharacters(in: .whitespacesAndNewlines)
             if finalName.isEmpty { return fail("密钥名称不能为空") }
             guard let idx = stub.keys.firstIndex(where: { $0.id == req.id }) else { return fail("SSH 密钥不存在") }
+            stub.recomputeKeyUsageCounts()
             if stub.keys[idx].usageCount > 0 { return fail("密钥已关联服务器，请先解锁后再重命名") }
             stub.keys[idx].name = finalName
             return try ok(stub.keys[idx])
         case "deleteSSHKey":
             let dict = (try? JSONDecoder().decode([String: String].self, from: pData)) ?? [:]
+            stub.recomputeKeyUsageCounts()
             if let target = stub.keys.first(where: { $0.id == dict["id"] }), target.usageCount > 0 {
                 return fail("密钥已关联服务器，请先解锁改用密码认证")
             }
@@ -189,9 +228,7 @@ extension Ssh1001CoreBridge {
                     stub.servers[sIdx].hasPassword = true
                 }
             }
-            if let kIdx = stub.keys.firstIndex(where: { $0.id == req.keyId }) {
-                stub.keys[kIdx].usageCount = stub.servers.filter { $0.sshKeyId == req.keyId }.count
-            }
+            stub.recomputeKeyUsageCounts()
             return try ok(ids.map { KeyDeployResult(serverId: $0, serverName: $0, ok: true, message: "已解锁并切换为密码登录") })
         case "deploySSHKey":
             let req = try JSONDecoder().decode(DeployKeyPayload.self, from: pData)

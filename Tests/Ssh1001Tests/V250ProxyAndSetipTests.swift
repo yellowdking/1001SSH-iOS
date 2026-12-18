@@ -18,7 +18,7 @@ final class V250ProxyAndSetipTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v250-\(tag)",
-            appVersion: "2.7.8",
+            appVersion: "2.7.9",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -29,9 +29,9 @@ final class V250ProxyAndSetipTests: XCTestCase {
     @MainActor
     func testVersion250AndBuild20500Consistency() {
         let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.8")
-        XCTAssertEqual(SettingsStore.buildNumber, 20708)
-        XCTAssertEqual(app.settings.appVersion, "2.7.8")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.9")
+        XCTAssertEqual(SettingsStore.buildNumber, 20709)
+        XCTAssertEqual(app.settings.appVersion, "2.7.9")
     }
 
     func testRemoteProxyAndProxyDownloadCodableRoundTripAndDefaults() throws {

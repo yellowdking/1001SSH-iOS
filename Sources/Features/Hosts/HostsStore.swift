@@ -11,6 +11,7 @@ final class HostsStore: ObservableObject {
     let lock: LockStore
     let toast: ToastCenter
     var onServerDeleted: (() async -> Void)?
+    var onServerSaved: (() async -> Void)?
 
     init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter) {
         self.core = core
@@ -43,6 +44,7 @@ final class HostsStore: ObservableObject {
             if let idx = servers.firstIndex(where: { $0.id == saved.id }) { servers[idx] = saved }
             else { servers.append(saved) }
             await refresh()
+            await onServerSaved?()
             toast.show("已保存主机")
             return true
         } catch {
@@ -56,6 +58,7 @@ final class HostsStore: ObservableObject {
             let _: Bool = try await core.call("deleteServer", ["id": id])
             servers.removeAll { $0.id == id }
             latencies.removeValue(forKey: id)
+            await refresh()
             await onServerDeleted?()
             toast.show("已删除主机")
         } catch { toast.show(error.localizedDescription, isError: true) }

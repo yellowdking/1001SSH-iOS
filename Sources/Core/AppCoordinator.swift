@@ -88,8 +88,13 @@ final class AppCoordinator: ObservableObject {
         terminal.onSessionsChanged = { [weak self] activeIds in self?.ops.pruneClosedSessions(activeSessionIds: activeIds) }
         hosts.onServerDeleted = { [weak self] in
             guard let self else { return }
+            await self.keys.refresh()
             await self.tunnels.refresh()
             await self.snapshots.refresh()
+        }
+        hosts.onServerSaved = { [weak self] in
+            guard let self else { return }
+            await self.keys.refresh()
         }
         lock.onUnlocked = { [weak self] in
             guard let self else { return }

@@ -17,7 +17,7 @@ final class V220FeaturesTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v220-\(tag)",
-            appVersion: "2.7.8",
+            appVersion: "2.7.9",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -230,5 +230,38 @@ final class V220FeaturesTests: XCTestCase {
         // Dropping below 2 sessions automatically turns off broadcastEnabled
         app.terminal.sessions.removeLast()
         XCTAssertFalse(app.terminal.broadcastEnabled)
+    }
+
+    @MainActor
+    func testDeleteServerAutoUnbindsSSHKey() async throws {
+        let app = try await makeCoordinator(tag: "keyunbind", keyByte: "b4")
+
+        let genOK = await app.keys.generateKey(name: "auto-unbind", algorithm: "ed25519", passphrase: "", comment: "")
+        XCTAssertTrue(genOK)
+        let key = try XCTUnwrap(app.keys.sshKeys.first(where: { $0.name == "auto-unbind" }))
+        XCTAssertEqual(key.usageCount, 0)
+
+        let savedOK = await app.hosts.saveServer(
+            ServerSaveRequest(
+                name: "KeyBoundHost",
+                host: "127.0.0.1",
+                port: 22,
+                username: "root",
+                authType: .key,
+                sshKeyId: key.id
+            )
+        )
+        XCTAssertTrue(savedOK)
+        let srv = try XCTUnwrap(app.hosts.servers.first(where: { $0.name == "KeyBoundHost" }))
+        XCTAssertEqual(app.keys.sshKeys.first(where: { $0.id == key.id })?.usageCount, 1)
+
+        await app.hosts.deleteServer(srv.id)
+        XCTAssertTrue(app.hosts.servers.isEmpty)
+        XCTAssertEqual(app.keys.sshKeys.first(where: { $0.id == key.id })?.usageCount, 0)
+
+        let renamedOK = await app.keys.renameKey(id: key.id, name: "auto-unbind-renamed")
+        XCTAssertTrue(renamedOK)
+        await app.keys.deleteKey(key.id)
+        XCTAssertFalse(app.keys.sshKeys.contains(where: { $0.id == key.id }))
     }
 }

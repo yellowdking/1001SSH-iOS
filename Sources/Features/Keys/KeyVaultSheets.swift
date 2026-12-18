@@ -266,7 +266,7 @@ struct UnlockKeySheet: View {
     @State private var results: [KeyDeployResult] = []
 
     private var boundServers: [ServerView] {
-        hosts.servers.filter { $0.sshKeyId == key.id }
+        hosts.servers.filter { $0.authType != .password && $0.sshKeyId == key.id }
     }
 
     private var canSubmit: Bool {
