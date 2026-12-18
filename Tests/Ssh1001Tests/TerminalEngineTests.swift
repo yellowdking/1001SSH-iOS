@@ -450,4 +450,102 @@ final class TerminalEngineTests: XCTestCase {
             XCTAssertTrue(insp.warnings.contains(where: { $0.kind == .danger }))
         }
     }
+
+    @MainActor
+    func testTerminalCanvasDrawsVisibleAsciiAndCjkGlyphsInsideBounds() {
+        let ctrl = TerminalSessionController(
+            sessionId: "sess-render",
+            initialCols: 40,
+            initialRows: 10,
+            keywordHighlightEnabled: { false }
+        )
+        ctrl.onRemoteOutput("ubuntu@prod:~$ ls -la\r\n\r\n\r\n\r\nOK_ROW_FOUR\r\n\r\n中文🚀!\u{1B}[10;1H")
+
+        let canvas = TerminalCanvasUIView(frame: CGRect(x: 0, y: 0, width: 420, height: 260))
+        canvas.controller = ctrl
+        canvas.setFontSize(14)
+
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: canvas.bounds.size, format: format)
+        let image = renderer.image { _ in
+            canvas.draw(canvas.bounds)
+        }
+
+        guard let cgImage = image.cgImage else {
+            XCTFail("Missing rendered CGImage")
+            return
+        }
+        let width = cgImage.width
+        let height = cgImage.height
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let bitmapCtx = CGContext(
+            data: &rgba,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        ) else {
+            XCTFail("Failed to create bitmap context")
+            return
+        }
+        bitmapCtx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        let bgR = Int(rgba[0]), bgG = Int(rgba[1]), bgB = Int(rgba[2])
+        let fontSet = CoreTextFontSet(size: 14)
+
+        func inkPixelCount(row: Int, colStart: Int, colEnd: Int) -> Int {
+            let minY = max(0, Int(floor(TerminalCanvasUIView.padY + CGFloat(row) * fontSet.cellHeight)))
+            let maxY = min(height, Int(ceil(TerminalCanvasUIView.padY + CGFloat(row + 1) * fontSet.cellHeight)))
+            let minX = max(0, Int(floor(TerminalCanvasUIView.padX + CGFloat(colStart) * fontSet.cellWidth)))
+            let maxX = min(width, Int(ceil(TerminalCanvasUIView.padX + CGFloat(colEnd) * fontSet.cellWidth)))
+            var count = 0
+            for y in minY..<maxY {
+                for x in minX..<maxX {
+                    let idx = (y * width + x) * 4
+                    let diff = abs(Int(rgba[idx]) - bgR) + abs(Int(rgba[idx + 1]) - bgG) + abs(Int(rgba[idx + 2]) - bgB)
+                    if diff > 40 {
+                        count += 1
+                    }
+                }
+            }
+            return count
+        }
+
+        XCTAssertGreaterThan(inkPixelCount(row: 0, colStart: 0, colEnd: 12), 20, "Row 0 ASCII text must draw inside bounds")
+        XCTAssertEqual(inkPixelCount(row: 2, colStart: 0, colEnd: 20), 0, "Empty row 2 must remain background only")
+        XCTAssertGreaterThan(inkPixelCount(row: 4, colStart: 0, colEnd: 11), 20, "Row 4 ASCII text must draw in row 4 band")
+        XCTAssertGreaterThan(inkPixelCount(row: 6, colStart: 0, colEnd: 7), 20, "Row 6 CJK/emoji text must draw in row 6 band")
+    }
+
+    func testTerminalFocusSyncDoesNotReopenKeyboardAfterUIKitDismiss() {
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: true, currentSwiftUIFocus: true, isFirstResponder: false),
+            .none
+        )
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: false, currentSwiftUIFocus: true, isFirstResponder: false),
+            .becomeFirstResponder
+        )
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: false, currentSwiftUIFocus: true, isFirstResponder: true),
+            .none
+        )
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: true, currentSwiftUIFocus: false, isFirstResponder: true),
+            .resignFirstResponder
+        )
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: true, currentSwiftUIFocus: false, isFirstResponder: false),
+            .none
+        )
+        XCTAssertEqual(
+            TerminalFocusSync.nextAction(previousSwiftUIFocus: false, currentSwiftUIFocus: false, isFirstResponder: false),
+            .none
+        )
+    }
 }

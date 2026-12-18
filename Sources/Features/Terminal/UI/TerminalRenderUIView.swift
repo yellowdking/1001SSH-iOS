@@ -189,7 +189,6 @@ final class TerminalCanvasUIView: TerminalKeyResponderView, UIPointerInteraction
         cursorScreenRect = CGRect(x: px + CGFloat(snap.cursorCol) * cellW, y: py + CGFloat(snap.cursorRow) * cellH, width: cellW, height: cellH)
 
         ctx.saveGState()
-        ctx.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
 
         var runGlyphs: [CGGlyph] = []
         var runPositions: [CGPoint] = []
@@ -230,12 +229,19 @@ final class TerminalCanvasUIView: TerminalKeyResponderView, UIPointerInteraction
             }
 
             // Pass 2: Coalesced Menlo Glyph Runs + PingFang SC / CJK Fallback
+            let cgBaselineY = bounds.height - baselineY
+            ctx.saveGState()
+            ctx.translateBy(x: 0, y: bounds.height)
+            ctx.scaleBy(x: 1.0, y: -1.0)
+            ctx.textMatrix = .identity
+
             var activeFg: UInt32 = 0, activeBold = false, activeDim = false
             func flushGlyphRun() {
                 guard !runGlyphs.isEmpty else { return }
                 let ctFont = activeBold ? fontSet.boldFont : fontSet.regularFont
                 let c = TerminalColors.components(activeFg)
                 ctx.setFillColor(red: c.r, green: c.g, blue: c.b, alpha: c.a * (activeDim ? 0.62 : 1.0))
+                ctx.textMatrix = .identity
                 CTFontDrawGlyphs(ctFont, runGlyphs, runPositions, runGlyphs.count, ctx)
                 runGlyphs.removeAll(keepingCapacity: true)
                 runPositions.removeAll(keepingCapacity: true)
@@ -267,13 +273,14 @@ final class TerminalCanvasUIView: TerminalKeyResponderView, UIPointerInteraction
                     if !runGlyphs.isEmpty && (fg != activeFg || cell.bold != activeBold || cell.dim != activeDim) { flushGlyphRun() }
                     activeFg = fg; activeBold = cell.bold; activeDim = cell.dim
                     runGlyphs.append(singleGlyph)
-                    runPositions.append(CGPoint(x: x, y: baselineY))
+                    runPositions.append(CGPoint(x: x, y: cgBaselineY))
                 } else {
                     flushGlyphRun()
-                    glyphCache.drawFallbackCell(ctx: ctx, cell: cell, fg: fg, fontSet: fontSet, x: x, baselineY: baselineY, maxWidth: cellW * (cell.isWide ? 2.0 : 1.0))
+                    glyphCache.drawFallbackCell(ctx: ctx, cell: cell, fg: fg, fontSet: fontSet, x: x, cgBaselineY: cgBaselineY, maxWidth: cellW * (cell.isWide ? 2.0 : 1.0))
                 }
             }
             flushGlyphRun()
+            ctx.restoreGState()
 
             // Pass 3a: Coalesced Underlines
             var ulActive = false, ulColor: UInt32 = 0, ulStart = 0, ulEnd = 0

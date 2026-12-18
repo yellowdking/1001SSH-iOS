@@ -17,6 +17,8 @@ struct ServersView: View {
     @EnvironmentObject private var settingsStore: SettingsStore
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
+    var embedInNavigationStack: Bool = true
+
     @State private var searchText = ""
     @State private var editorContext: ServerEditorContext?
     @State private var deletingServer: ServerView?
@@ -49,8 +51,17 @@ struct ServersView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .bottomTrailing) {
+        if embedInNavigationStack {
+            NavigationStack {
+                serversContent
+            }
+        } else {
+            serversContent
+        }
+    }
+
+    private var serversContent: some View {
+        ZStack(alignment: .bottomTrailing) {
                 AgWorkspaceBackgroundView(skin: settingsStore.activeSkin)
 
                 VStack(spacing: 0) {
@@ -181,7 +192,6 @@ struct ServersView: View {
                 let label = target.name.isEmpty ? target.host : target.name
                 Text("确定删除「\(label)」？")
             }
-        }
     }
 
     private var searchBar: some View {

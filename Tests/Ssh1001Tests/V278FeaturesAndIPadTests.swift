@@ -18,7 +18,7 @@ final class V278FeaturesAndIPadTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v278-\(tag)",
-            appVersion: "2.7.10",
+            appVersion: "2.7.11",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -278,5 +278,60 @@ final class V278FeaturesAndIPadTests: XCTestCase {
             XCTAssertEqual(primary?["CFBundleIconName"] as? String, "AppIcon", "Missing \(key) AppIcon in \(plistURL.path)")
         }
         XCTAssertNotNil(hostBundle.path(forResource: "Assets", ofType: "car"))
+    }
+
+    @MainActor
+    func testDisconnectIgnoresLateSessionStatusAndPreventsZombieTab() async throws {
+        let app = try await makeCoordinator(tag: "disconnect", keyByte: "f8")
+        app.terminal.sessions = [
+            SessionInfo(sessionId: "sess-close-1", serverId: "srv-1", serverName: "jp-nnb", host: "114.28.144.68", status: "connected"),
+            SessionInfo(sessionId: "sess-keep-2", serverId: "srv-2", serverName: "local", host: "192.168.5.38", status: "connected")
+        ]
+        app.terminal.activeSessionId = "sess-close-1"
+
+        await app.terminal.disconnect(sessionId: "sess-close-1")
+        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
+        XCTAssertEqual(app.terminal.activeSessionId, "sess-keep-2")
+
+        // Late Go Core "session:status" after disconnect must not resurrect the closed tab
+        app.terminal.handleSessionStatus(
+            SessionInfo(
+                sessionId: "sess-close-1",
+                serverId: "srv-1",
+                serverName: "jp-nnb",
+                host: "114.28.144.68",
+                status: "disconnected",
+                error: "已主动断开连接"
+            )
+        )
+        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
+
+        // Stray disconnected status for unknown session must not append a zombie tab
+        app.terminal.handleSessionStatus(
+            SessionInfo(
+                sessionId: "sess-stray",
+                serverId: "srv-9",
+                serverName: "stray",
+                host: "1.2.3.4",
+                status: "disconnected",
+                error: "已主动断开连接"
+            )
+        )
+        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
+
+        // Unexpected disconnect on an open session still updates it in-place for reconnect
+        app.terminal.handleSessionStatus(
+            SessionInfo(
+                sessionId: "sess-keep-2",
+                serverId: "srv-2",
+                serverName: "local",
+                host: "192.168.5.38",
+                status: "disconnected",
+                error: "连接中断"
+            )
+        )
+        XCTAssertEqual(app.terminal.sessions.count, 1)
+        XCTAssertEqual(app.terminal.sessions.first?.status, "disconnected")
+        XCTAssertEqual(app.terminal.sessions.first?.error, "连接中断")
     }
 }

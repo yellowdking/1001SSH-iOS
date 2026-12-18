@@ -110,6 +110,7 @@ final class TerminalStore: ObservableObject {
     private var dockerAutoDismissTasks: [String: Task<Void, Never>] = [:]
     private var lastDockerPullWarningBySession: [String: String] = [:]
     private var terminalCompletedNoWarnSessions: Set<String> = []
+    var closedSessionIds: Set<String> = []
     private(set) var lastKnownTerminalGrid: (cols: Int, rows: Int)?
 
     init(
@@ -207,6 +208,7 @@ final class TerminalStore: ObservableObject {
         dockerUpdatingImageBySession.removeAll()
         lastDockerPullWarningBySession.removeAll()
         terminalCompletedNoWarnSessions.removeAll()
+        closedSessionIds.removeAll()
     }
 
     // MARK: - Core events
@@ -214,6 +216,9 @@ final class TerminalStore: ObservableObject {
     func handleSessionStatus(_ session: SessionInfo) {
         var updated = session
         let sid = updated.sessionId
+        if closedSessionIds.contains(sid) {
+            return
+        }
         if !updated.homeDir.isEmpty && (sessionCwds[sid] == nil || sessionCwds[sid] == "/") {
             sessionCwds[sid] = updated.homeDir
         }
@@ -222,7 +227,7 @@ final class TerminalStore: ObservableObject {
         }
         if let idx = sessions.firstIndex(where: { $0.sessionId == sid }) {
             sessions[idx] = updated
-        } else {
+        } else if updated.isConnected || updated.isConnecting {
             sessions.append(updated)
         }
     }
@@ -856,11 +861,13 @@ final class TerminalStore: ObservableObject {
         do {
             let info: SessionInfo = try await core.call("connectServer", ConnectPayload(serverId: server.id, cols: max(10, effectiveCols), rows: max(5, effectiveRows)))
             guard !lock.isLocked, sessions.contains(where: { $0.sessionId == placeholderId }) else {
-                sessions.removeAll { $0.sessionId == placeholderId }
+                closedSessionIds.insert(info.sessionId)
+                sessions.removeAll { $0.sessionId == placeholderId || $0.sessionId == info.sessionId }
                 let _: Bool? = try? await core.call("disconnectSession", ["sessionId": info.sessionId])
                 return
             }
             sessions.removeAll { $0.sessionId == placeholderId }
+            closedSessionIds.remove(info.sessionId)
             let controller = makeTerminalController(
                 sessionId: info.sessionId,
                 cols: effectiveCols,
@@ -898,8 +905,8 @@ final class TerminalStore: ObservableObject {
     }
 
     func disconnect(sessionId: String) async {
+        closedSessionIds.insert(sessionId)
         resizeTasks.removeValue(forKey: sessionId)?.cancel()
-        let _: Bool? = try? await core.call("disconnectSession", ["sessionId": sessionId])
         controllerRegistry.remove(for: sessionId)
         terminalControllers.removeValue(forKey: sessionId)
         sessionMetrics.removeValue(forKey: sessionId)
@@ -924,5 +931,6 @@ final class TerminalStore: ObservableObject {
         sessions.removeAll { $0.sessionId == sessionId }
         if activeSessionId == sessionId { activeSessionId = sessions.last?.sessionId }
         clearCompletions()
+        let _: Bool? = try? await core.call("disconnectSession", ["sessionId": sessionId])
     }
 }

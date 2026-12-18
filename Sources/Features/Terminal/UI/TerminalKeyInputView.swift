@@ -473,8 +473,27 @@ class TerminalKeyResponderView: UIView, UITextInput {
     }
 }
 
+enum TerminalResponderAction: Equatable {
+    case none
+    case becomeFirstResponder
+    case resignFirstResponder
+}
+
+enum TerminalFocusSync {
+    static func nextAction(
+        previousSwiftUIFocus: Bool,
+        currentSwiftUIFocus: Bool,
+        isFirstResponder: Bool
+    ) -> TerminalResponderAction {
+        guard currentSwiftUIFocus != previousSwiftUIFocus else { return .none }
+        if currentSwiftUIFocus && !isFirstResponder { return .becomeFirstResponder }
+        if !currentSwiftUIFocus && isFirstResponder { return .resignFirstResponder }
+        return .none
+    }
+}
+
 struct TerminalRenderRepresentable: UIViewRepresentable {
-    @ObservedObject var controller: TerminalSessionController
+    let controller: TerminalSessionController
     let fontSize: CGFloat
     let autoSwitchEnglishIme: Bool
     let pasteGuardEnabled: Bool
@@ -496,17 +515,31 @@ struct TerminalRenderRepresentable: UIViewRepresentable {
     var onOpenOpsShortcut: (() -> Void)? = nil
     var onOpenSftpShortcut: (() -> Void)? = nil
 
+    final class Coordinator {
+        var lastObservedKeyboardFocused: Bool
+        var pendingFocusWorkItem: DispatchWorkItem?
+
+        init(keyboardFocused: Bool) {
+            self.lastObservedKeyboardFocused = keyboardFocused
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(keyboardFocused: keyboardFocused)
+    }
+
     func makeUIView(context: Context) -> TerminalCanvasUIView {
         let view = TerminalCanvasUIView(frame: .zero)
         view.setPreferASCIIKeyboard(autoSwitchEnglishIme)
-        wireCallbacks(view)
+        context.coordinator.lastObservedKeyboardFocused = keyboardFocused
+        wireCallbacks(view, coordinator: context.coordinator)
         view.controller = controller
         view.setFontSize(fontSize)
         return view
     }
 
     func updateUIView(_ uiView: TerminalCanvasUIView, context: Context) {
-        wireCallbacks(uiView)
+        wireCallbacks(uiView, coordinator: context.coordinator)
         if uiView.controller !== controller { uiView.controller = controller }
         uiView.setPreferASCIIKeyboard(autoSwitchEnglishIme)
         uiView.touchMode = touchMode
@@ -514,14 +547,40 @@ struct TerminalRenderRepresentable: UIViewRepresentable {
         uiView.touchInertiaEnabled = touchInertiaEnabled
         uiView.setFontSize(fontSize)
 
-        if keyboardFocused && !uiView.isFirstResponder {
-            DispatchQueue.main.async { _ = uiView.becomeFirstResponder() }
-        } else if !keyboardFocused && uiView.isFirstResponder {
-            DispatchQueue.main.async { _ = uiView.resignFirstResponder() }
+        let action = TerminalFocusSync.nextAction(
+            previousSwiftUIFocus: context.coordinator.lastObservedKeyboardFocused,
+            currentSwiftUIFocus: keyboardFocused,
+            isFirstResponder: uiView.isFirstResponder
+        )
+        context.coordinator.lastObservedKeyboardFocused = keyboardFocused
+        guard action != .none else { return }
+
+        context.coordinator.pendingFocusWorkItem?.cancel()
+        let coordinator = context.coordinator
+        let work = DispatchWorkItem { [weak uiView, weak coordinator] in
+            coordinator?.pendingFocusWorkItem = nil
+            guard let uiView else { return }
+            switch action {
+            case .becomeFirstResponder:
+                if !uiView.isFirstResponder {
+                    let ok = uiView.becomeFirstResponder()
+                    if !ok && keyboardFocused {
+                        keyboardFocused = false
+                    }
+                }
+            case .resignFirstResponder:
+                if uiView.isFirstResponder {
+                    _ = uiView.resignFirstResponder()
+                }
+            case .none:
+                break
+            }
         }
+        context.coordinator.pendingFocusWorkItem = work
+        DispatchQueue.main.async(execute: work)
     }
 
-    private func wireCallbacks(_ view: TerminalCanvasUIView) {
+    private func wireCallbacks(_ view: TerminalCanvasUIView, coordinator: Coordinator) {
         let ctrl = controller
         let guardPaste = pasteGuardEnabled
         view.onCommitText = { text in ctrl.selection = nil; ctrl.sendText(text) }
@@ -561,7 +620,9 @@ struct TerminalRenderRepresentable: UIViewRepresentable {
         view.onFontSizeChanged = onFontSizeChanged
         view.onFontSizeCommitted = onFontSizeCommitted
         view.onCanvasMetricsChanged = onCanvasMetrics
-        view.onResponderStateChanged = { active in
+        view.onResponderStateChanged = { [weak coordinator] active in
+            coordinator?.pendingFocusWorkItem?.cancel()
+            coordinator?.pendingFocusWorkItem = nil
             if keyboardFocused != active { DispatchQueue.main.async { keyboardFocused = active } }
         }
     }

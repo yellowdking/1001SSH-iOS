@@ -18,7 +18,9 @@ struct KeyVaultView: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
+            AgWorkspaceBackgroundView()
+
             if keys.sshKeys.isEmpty {
                 AgEmptyState(
                     icon: "key",
@@ -45,7 +47,6 @@ struct KeyVaultView: View {
                 }
             }
         }
-        .background(AgWorkspaceBackgroundView())
         .navigationTitle("密钥")
         .navigationBarTitleDisplayMode(.inline)
         .task { await keys.refresh() }

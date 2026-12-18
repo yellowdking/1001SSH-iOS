@@ -1,3 +1,4 @@
+import GameController
 import SwiftUI
 import UIKit
 
@@ -143,7 +144,7 @@ struct TerminalWorkspaceView: View {
     }
 
     private func restoreHardwareFocusIfNeeded() {
-        if AgDevice.isPad && horizontalSizeClass == .regular {
+        if AgDevice.isPad && horizontalSizeClass == .regular && GCKeyboard.coalesced != nil {
             keyboardFocused = true
         }
     }

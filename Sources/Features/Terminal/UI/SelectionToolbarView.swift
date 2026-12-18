@@ -127,8 +127,13 @@ enum TerminalCGOverlayPainter {
                     NSAttributedString.Key(kCTFontAttributeName as String): fontSet.cjkRegularFont,
                     NSAttributedString.Key(kCTForegroundColorAttributeName as String): selTintUI.cgColor
                 ]
-                ctx.textPosition = CGPoint(x: cx + 1, y: cy + fontSet.ascent + 1)
+                ctx.saveGState()
+                ctx.translateBy(x: 0, y: bounds.height)
+                ctx.scaleBy(x: 1.0, y: -1.0)
+                ctx.textMatrix = .identity
+                ctx.textPosition = CGPoint(x: cx + 1, y: bounds.height - (cy + fontSet.ascent + 1))
                 CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: markedBuffer, attributes: attrs) as CFAttributedString), ctx)
+                ctx.restoreGState()
                 ctx.setStrokeColor(selTintUI.cgColor)
                 ctx.setLineWidth(1.5)
                 ctx.move(to: CGPoint(x: cx, y: cy + cellH - 1))
@@ -195,7 +200,7 @@ final class TerminalGlyphLookupCache {
         fg: UInt32,
         fontSet: CoreTextFontSet,
         x: CGFloat,
-        baselineY: CGFloat,
+        cgBaselineY: CGFloat,
         maxWidth: CGFloat
     ) {
         let baseFont = cell.bold ? fontSet.cjkBoldFont : fontSet.cjkRegularFont
@@ -220,12 +225,15 @@ final class TerminalGlyphLookupCache {
                 ctx.setFillColor(red: comp.r, green: comp.g, blue: comp.b, alpha: alpha)
                 if entry.advance > maxWidth * 1.04 && entry.advance > 1 {
                     ctx.saveGState()
-                    ctx.textMatrix = CGAffineTransform(scaleX: maxWidth / entry.advance, y: -1.0)
-                    var pos = CGPoint(x: x, y: baselineY)
+                    ctx.translateBy(x: x, y: cgBaselineY)
+                    ctx.scaleBy(x: maxWidth / entry.advance, y: 1.0)
+                    ctx.textMatrix = .identity
+                    var pos = CGPoint.zero
                     CTFontDrawGlyphs(baseFont, &g, &pos, 1, ctx)
                     ctx.restoreGState()
                 } else {
-                    var pos = CGPoint(x: x + (cell.isWide ? max(0, (maxWidth - entry.advance) * 0.5) : 0), y: baselineY)
+                    ctx.textMatrix = .identity
+                    var pos = CGPoint(x: x + (cell.isWide ? max(0, (maxWidth - entry.advance) * 0.5) : 0), y: cgBaselineY)
                     CTFontDrawGlyphs(baseFont, &g, &pos, 1, ctx)
                 }
                 return
@@ -243,11 +251,13 @@ final class TerminalGlyphLookupCache {
         let adv = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
         ctx.saveGState()
         if adv > maxWidth * 1.04 && adv > 1 {
-            ctx.textPosition = CGPoint(x: x, y: baselineY)
-            ctx.textMatrix = CGAffineTransform(scaleX: maxWidth / adv, y: -1.0)
+            ctx.translateBy(x: x, y: cgBaselineY)
+            ctx.scaleBy(x: maxWidth / adv, y: 1.0)
+            ctx.textMatrix = .identity
+            ctx.textPosition = .zero
         } else {
-            ctx.textPosition = CGPoint(x: x + (cell.isWide ? max(0, (maxWidth - adv) * 0.5) : 0), y: baselineY)
-            ctx.textMatrix = CGAffineTransform(scaleX: 1.0, y: -1.0)
+            ctx.textMatrix = .identity
+            ctx.textPosition = CGPoint(x: x + (cell.isWide ? max(0, (maxWidth - adv) * 0.5) : 0), y: cgBaselineY)
         }
         CTLineDraw(line, ctx)
         ctx.restoreGState()

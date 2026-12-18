@@ -21,6 +21,7 @@ struct Ssh1001RootView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var keyboardVisible = false
     @State private var sidebarSelection: SidebarDestination? = .servers
+    @State private var detailNavPath = NavigationPath()
 
     private var activeSessionBadgeCount: Int {
         terminal.sessions.filter { session in
@@ -62,12 +63,14 @@ struct Ssh1001RootView: View {
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: toastCenter.toast)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+            guard horizontalSizeClass != .regular else { return }
             let nextVisible = AgKeyboard.overlapHeight(for: note) > 60
             if keyboardVisible != nextVisible {
                 keyboardVisible = nextVisible
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            guard horizontalSizeClass != .regular else { return }
             if keyboardVisible {
                 keyboardVisible = false
             }
@@ -139,19 +142,22 @@ struct Ssh1001RootView: View {
             .background(AgPalette.surface)
             .navigationTitle("1001SSH")
         } detail: {
-            switch sidebarSelection ?? .servers {
-            case .servers:
-                ServersView()
-            case .terminal:
-                TerminalWorkspaceView()
-            case .keys:
-                NavigationStack { KeyVaultView() }
-            case .tunnels:
-                NavigationStack { TunnelsView() }
-            case .sync:
-                NavigationStack { SyncScreenView() }
-            case .settings:
-                SettingsView()
+            NavigationStack(path: $detailNavPath) {
+                switch sidebarSelection ?? .servers {
+                case .servers:
+                    ServersView(embedInNavigationStack: false)
+                case .terminal:
+                    TerminalWorkspaceView()
+                        .navigationBarTitleDisplayMode(.inline)
+                case .keys:
+                    KeyVaultView()
+                case .tunnels:
+                    TunnelsView()
+                case .sync:
+                    SyncScreenView()
+                case .settings:
+                    SettingsView(embedInNavigationStack: false)
+                }
             }
         }
         .tint(AgPalette.indigo)
@@ -162,6 +168,9 @@ struct Ssh1001RootView: View {
             syncSidebarFromRouter(tab)
         }
         .onChange(of: sidebarSelection) { dest in
+            if !detailNavPath.isEmpty {
+                detailNavPath = NavigationPath()
+            }
             guard let dest else { return }
             switch dest {
             case .servers:

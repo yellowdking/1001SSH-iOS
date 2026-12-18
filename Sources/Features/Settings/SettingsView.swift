@@ -57,6 +57,7 @@ struct SettingsView: View {
     @EnvironmentObject private var snapshots: SnapshotsStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @Environment(\.openURL) private var openURL
+    var embedInNavigationStack: Bool = true
     @State private var fontSizeDraft: Double = 14
     @State private var isDraggingFontSlider = false
     @State private var showBatchSheet = false
@@ -83,7 +84,7 @@ struct SettingsView: View {
 
     private var displayVersion: String {
         let trimmed = settingsStore.appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "v2.7.10" }
+        if trimmed.isEmpty { return "v2.7.11" }
         return trimmed.lowercased().hasPrefix("v") ? trimmed : "v\(trimmed)"
     }
 
@@ -92,42 +93,13 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                AgReadableContainer(maxWidth: 760) {
-                    VStack(spacing: 12) {
-                        navigationCardsSection
-                        appProxyCard
-                        SettingsSecurityCard()
-                        SnapshotsSectionView()
-                        touchCursorCard
-                        terminalDisplayCard
-                        updateCheckCard
-                        DiagnosticsSectionView()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.top, 12)
-                    .padding(.bottom, 28)
+        Group {
+            if embedInNavigationStack {
+                NavigationStack {
+                    settingsContent
                 }
-            }
-            .background(AgWorkspaceBackgroundView(skin: settingsStore.activeSkin))
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationDestination(for: SettingsRoute.self) { route in
-                switch route {
-                case .sync:
-                    SyncScreenView()
-                        .toolbar(.hidden, for: .tabBar)
-                case .keys:
-                    KeyVaultView()
-                        .toolbar(.hidden, for: .tabBar)
-                case .tunnels:
-                    TunnelsView()
-                        .toolbar(.hidden, for: .tabBar)
-                case .shortcuts:
-                    ShortcutCenterView()
-                        .toolbar(.hidden, for: .tabBar)
-                }
+            } else {
+                settingsContent
             }
         }
         .sheet(isPresented: $showBatchSheet) {
@@ -149,6 +121,45 @@ struct SettingsView: View {
         .onChange(of: settingsStore.settings.terminalFontSize) { newValue in
             if !isDraggingFontSlider {
                 fontSizeDraft = Double(newValue)
+            }
+        }
+    }
+
+    private var settingsContent: some View {
+        ScrollView {
+            AgReadableContainer(maxWidth: 760) {
+                VStack(spacing: 12) {
+                    navigationCardsSection
+                    appProxyCard
+                    SettingsSecurityCard()
+                    SnapshotsSectionView()
+                    touchCursorCard
+                    terminalDisplayCard
+                    updateCheckCard
+                    DiagnosticsSectionView()
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
+            }
+        }
+        .background(AgWorkspaceBackgroundView(skin: settingsStore.activeSkin))
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(for: SettingsRoute.self) { route in
+            switch route {
+            case .sync:
+                SyncScreenView()
+                    .toolbar(.hidden, for: .tabBar)
+            case .keys:
+                KeyVaultView()
+                    .toolbar(.hidden, for: .tabBar)
+            case .tunnels:
+                TunnelsView()
+                    .toolbar(.hidden, for: .tabBar)
+            case .shortcuts:
+                ShortcutCenterView()
+                    .toolbar(.hidden, for: .tabBar)
             }
         }
     }

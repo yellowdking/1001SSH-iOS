@@ -10,18 +10,22 @@ extension TerminalStore {
         resizeTasks.removeValue(forKey: sessionId)?.cancel()
 
         do {
+            closedSessionIds.insert(sessionId)
             let _: Bool? = try? await core.call("disconnectSession", ["sessionId": sessionId])
             let info: SessionInfo = try await core.call(
                 "connectServer",
                 ConnectPayload(serverId: oldSession.serverId, cols: max(10, cols), rows: max(5, rows))
             )
             guard !lock.isLocked, sessions.contains(where: { $0.sessionId == sessionId }) else {
+                closedSessionIds.insert(info.sessionId)
+                sessions.removeAll { $0.sessionId == info.sessionId }
                 let _: Bool? = try? await core.call("disconnectSession", ["sessionId": info.sessionId])
                 return
             }
             let coreBridge = self.core
             let bcast = self.broadcastBox
             let newSid = info.sessionId
+            closedSessionIds.remove(newSid)
             let tmuxAuto = hosts.servers.first(where: { $0.id == oldSession.serverId })?.tmuxAutoAttach ?? false
             let ctrl = existingController ?? makeTerminalController(sessionId: newSid, cols: cols, rows: rows, tmuxAutoAttach: tmuxAuto)
             if existingController != nil {
