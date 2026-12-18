@@ -18,7 +18,7 @@ final class V278FeaturesAndIPadTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v278-\(tag)",
-            appVersion: "2.7.9",
+            appVersion: "2.7.10",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -263,5 +263,17 @@ final class V278FeaturesAndIPadTests: XCTestCase {
         XCTAssertTrue(openedSftp)
         XCTAssertTrue(closedTab)
         XCTAssertEqual(selectedTabs, [2])
+    }
+
+    func testAppBundleIncludesCompiledAppIconMetadata() {
+        let hostBundle = Bundle(for: AppCoordinator.self)
+        guard hostBundle.bundlePath.hasSuffix(".app") else { return }
+        let info = hostBundle.infoDictionary ?? [:]
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            let icons = info[key] as? [String: Any]
+            let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
+            XCTAssertEqual(primary?["CFBundleIconName"] as? String, "AppIcon", "Missing \(key) AppIcon in \(hostBundle.bundlePath)")
+        }
+        XCTAssertNotNil(hostBundle.path(forResource: "Assets", ofType: "car"))
     }
 }

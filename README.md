@@ -1,9 +1,9 @@
 # 1001SSH iOS
 
-iOS / iPadOS client for **1001SSH** (`v2.7.9`, `iOS 16.0+`, Universal iPhone & iPad) with the unified **如玉似冰** frosted light grayscale-jade UI.
+iOS / iPadOS client for **1001SSH** (`v2.7.10`, `iOS 16.0+`, Universal iPhone & iPad) with the unified **如玉似冰** frosted light grayscale-jade UI.
 
 ## Installation
-Download `1001SSH-iOS-v2.7.9-release.ipa` (or `1001SSH-iOS-v2.7.9-unsigned.ipa` for TrollStore / AltStore / SideStore / Sideloadly) from [GitHub Releases](https://github.com/yellowdking/1001SSH-iOS/releases/latest).
+Download `1001SSH-iOS-v2.7.10-release.ipa` (or `1001SSH-iOS-v2.7.10-unsigned.ipa` for TrollStore / AltStore / SideStore / Sideloadly) from [GitHub Releases](https://github.com/yellowdking/1001SSH-iOS/releases/latest).
 
 ## Features
 - **iPadOS Adaptation**: `NavigationSplitView` sidebar with quick session switcher, multi-column grids, `.page`/`.form` adaptive sheets, floating-keyboard-aware layout, trackpad I-beam cursor & context menu, Stage Manager DPI resync, landscape QR camera rotation handling, and Magic Keyboard shortcuts (`Cmd+1..9`, `Cmd+W`, `Cmd+=/−/0`, `Cmd+O/E/F/K`, Option/Alt, `F1–F12`).

@@ -202,7 +202,7 @@ jobs:
           (cd "$RUNNER_TEMP/unsigned_stage" && ditto -c -k --sequesterRsrc --keepParent Payload "$UNSIGNED_IPA")
 
           python3 - "$UNSIGNED_IPA" <<'PY'
-          import os, sys, zipfile
+          import os, plistlib, sys, zipfile
           ipa = sys.argv[1]
           if not os.path.isfile(ipa):
               sys.exit(f"::error::Missing unsigned IPA: {ipa}")
@@ -212,10 +212,27 @@ jobs:
                   sys.exit("::error::IPA missing Payload/Ssh1001.app/Ssh1001 executable")
               if "Payload/Ssh1001.app/Info.plist" not in names:
                   sys.exit("::error::IPA missing Payload/Ssh1001.app/Info.plist")
+              if "Payload/Ssh1001.app/Assets.car" not in names:
+                  sys.exit("::error::IPA missing Payload/Ssh1001.app/Assets.car (Assets.xcassets was not compiled)")
+              icon_pngs = sorted(
+                  n for n in names
+                  if n.startswith("Payload/Ssh1001.app/AppIcon") and n.endswith(".png")
+              )
+              if not icon_pngs:
+                  sys.exit("::error::IPA missing compiled Payload/Ssh1001.app/AppIcon*.png")
+              info = plistlib.loads(zf.read("Payload/Ssh1001.app/Info.plist"))
+              for key in ("CFBundleIcons", "CFBundleIcons~ipad"):
+                  icons = info.get(key)
+                  if not isinstance(icons, dict):
+                      sys.exit(f"::error::Info.plist missing {key}")
+                  primary = icons.get("CFBundlePrimaryIcon")
+                  if not isinstance(primary, dict) or primary.get("CFBundleIconName") != "AppIcon":
+                      sys.exit(f"::error::Info.plist {key}.CFBundlePrimaryIcon.CFBundleIconName != 'AppIcon': {primary}")
               bad = [n for n in names if "Ssh1001Core.framework" in n or "Ssh1001Core.xcframework" in n]
               if bad:
                   sys.exit(f"::error::Static Ssh1001Core must not be embedded in Frameworks/: {bad[:3]}")
-          print(f"Verified sideload IPA structure: {ipa} ({os.path.getsize(ipa)} bytes)")
+              assets_car_size = zf.getinfo("Payload/Ssh1001.app/Assets.car").file_size
+          print(f"Verified sideload IPA structure: {ipa} ({os.path.getsize(ipa)} bytes, Assets.car={assets_car_size} bytes, icons={icon_pngs})")
           PY
 
       - name: Build Signed Release IPA (Optional Secrets)

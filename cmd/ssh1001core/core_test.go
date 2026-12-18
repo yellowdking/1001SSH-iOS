@@ -12,7 +12,7 @@ import (
 	"github.com/yellowdking/1001SSH/core/updater"
 )
 
-const testVersion = "2.7.9"
+const testVersion = "2.7.10"
 
 func call[T any](t *testing.T, method, payload string) T {
 	t.Helper()
@@ -124,8 +124,8 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	if !json.Valid([]byte(upd)) {
 		t.Fatalf("checkUpdates invalid json: %s", upd)
 	}
-	if !updater.IsNewerVersion(testVersion, "2.7.10") || updater.IsNewerVersion(testVersion, "2.7.9") {
-		t.Fatal("version comparison for 2.7.9 broken")
+	if !updater.IsNewerVersion(testVersion, "2.7.11") || updater.IsNewerVersion(testVersion, "2.7.10") {
+		t.Fatal("version comparison for 2.7.10 broken")
 	}
 
 	proxyRes := call[models.ProxyTestResult](t, "testAppProxy", `{}`)
