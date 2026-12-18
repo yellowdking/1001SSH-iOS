@@ -265,14 +265,17 @@ final class V278FeaturesAndIPadTests: XCTestCase {
         XCTAssertEqual(selectedTabs, [2])
     }
 
-    func testAppBundleIncludesCompiledAppIconMetadata() {
+    func testAppBundleIncludesCompiledAppIconMetadata() throws {
         let hostBundle = Bundle(for: AppCoordinator.self)
         guard hostBundle.bundlePath.hasSuffix(".app") else { return }
-        let info = hostBundle.infoDictionary ?? [:]
+        let plistURL = hostBundle.bundleURL.appendingPathComponent("Info.plist")
+        let plistData = try Data(contentsOf: plistURL)
+        let rawPlist = try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
+        let info = rawPlist ?? hostBundle.infoDictionary ?? [:]
         for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
             let icons = info[key] as? [String: Any]
             let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
-            XCTAssertEqual(primary?["CFBundleIconName"] as? String, "AppIcon", "Missing \(key) AppIcon in \(hostBundle.bundlePath)")
+            XCTAssertEqual(primary?["CFBundleIconName"] as? String, "AppIcon", "Missing \(key) AppIcon in \(plistURL.path)")
         }
         XCTAssertNotNil(hostBundle.path(forResource: "Assets", ofType: "car"))
     }
