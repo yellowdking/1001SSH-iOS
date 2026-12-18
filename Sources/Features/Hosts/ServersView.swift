@@ -471,7 +471,7 @@ private struct ServerCardRow: View {
                     .foregroundColor(AgPalette.textPrimary)
                     .lineLimit(1)
 
-                Text("\(server.username)@\(server.host):\(server.port)")
+                Text(verbatim: "\(server.username)@\(server.host):\(server.port)")
                     .font(AgFont.mono(12.5))
                     .foregroundColor(AgPalette.textSecondary)
                     .lineLimit(1)

@@ -49,10 +49,16 @@ extension View {
         }
     }
 
-    /// Uses medium/large detents that resize cleanly on iPhone while remaining unclipped on iPad Split View and hardware keyboards.
+    /// Uses medium/large detents that resize cleanly on iPhone while opening at full modal height on iPad.
+    @MainActor
+    @ViewBuilder
     func agCompactDetents(_ detents: Set<PresentationDetent> = [.medium, .large]) -> some View {
-        self
-            .presentationDetents(detents)
-            .presentationDragIndicator(.visible)
+        if AgDevice.isPad {
+            self
+        } else {
+            self
+                .presentationDetents(detents)
+                .presentationDragIndicator(.visible)
+        }
     }
 }

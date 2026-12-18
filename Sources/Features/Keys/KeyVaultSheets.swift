@@ -175,7 +175,7 @@ struct KeyDeploySheet: View {
                                             Text(srv.name.isEmpty ? srv.host : srv.name)
                                                 .font(.system(size: 14.5, weight: .medium))
                                                 .foregroundColor(AgPalette.textPrimary)
-                                            Text("\(srv.username)@\(srv.host):\(srv.port)")
+                                            Text(verbatim: "\(srv.username)@\(srv.host):\(srv.port)")
                                                 .font(AgFont.mono(11.5))
                                                 .foregroundColor(AgPalette.textMuted)
                                         }
@@ -191,25 +191,6 @@ struct KeyDeploySheet: View {
                                 .buttonStyle(.plain)
                             }
                         }
-
-                        AgSwitchRow(title: "清除原有密钥", isOn: $clearOldKeys, disabled: isDeploying)
-                        AgSwitchRow(title: "修改 SSH 端口", isOn: $changePort, disabled: isDeploying)
-
-                        if changePort {
-                            AgTextField(
-                                label: "",
-                                placeholder: "1-65535",
-                                text: Binding(
-                                    get: { portText },
-                                    set: { raw in
-                                        guard !isDeploying else { return }
-                                        portText = String(raw.filter(\.isNumber).prefix(5))
-                                    }
-                                ),
-                                monospaced: true,
-                                keyboard: .numberPad
-                            )
-                        }
                     }
                 }
                 .padding(16)
@@ -219,24 +200,46 @@ struct KeyDeploySheet: View {
                 if !hosts.servers.isEmpty {
                     VStack(spacing: 0) {
                         Divider().overlay(AgPalette.border)
-                        AgPrimaryButton(title: "部署", isLoading: isDeploying) {
-                            guard canDeploy, !isDeploying else { return }
-                            AgKeyboard.dismiss()
-                            let targetPort = changePort ? (parsedPort ?? 0) : 0
-                            isDeploying = true
-                            Task {
-                                results = await keys.deployKey(
-                                    keyId: key.id,
-                                    serverIds: Array(selectedIds),
-                                    newPort: targetPort,
-                                    clearOldKeys: clearOldKeys
+                        VStack(alignment: .leading, spacing: 10) {
+                            AgSwitchRow(title: "清除原有密钥", isOn: $clearOldKeys, disabled: isDeploying)
+                            AgSwitchRow(title: "修改 SSH 端口", isOn: $changePort, disabled: isDeploying)
+
+                            if changePort {
+                                AgTextField(
+                                    label: "",
+                                    placeholder: "1-65535",
+                                    text: Binding(
+                                        get: { portText },
+                                        set: { raw in
+                                            guard !isDeploying else { return }
+                                            portText = String(raw.filter(\.isNumber).prefix(5))
+                                        }
+                                    ),
+                                    monospaced: true,
+                                    keyboard: .numberPad
                                 )
-                                isDeploying = false
                             }
+
+                            AgPrimaryButton(title: "部署", isLoading: isDeploying) {
+                                guard canDeploy, !isDeploying else { return }
+                                AgKeyboard.dismiss()
+                                let targetPort = changePort ? (parsedPort ?? 0) : 0
+                                isDeploying = true
+                                Task {
+                                    results = await keys.deployKey(
+                                        keyId: key.id,
+                                        serverIds: Array(selectedIds),
+                                        newPort: targetPort,
+                                        clearOldKeys: clearOldKeys
+                                    )
+                                    isDeploying = false
+                                }
+                            }
+                            .disabled(!canDeploy)
+                            .opacity(!canDeploy && !isDeploying ? 0.45 : 1.0)
                         }
-                        .disabled(!canDeploy)
-                        .opacity(!canDeploy && !isDeploying ? 0.45 : 1.0)
-                        .padding(16)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
                     .background(AgPalette.bg.opacity(0.96))
                 }
@@ -287,15 +290,6 @@ struct UnlockKeySheet: View {
                                 boundServerRow(srv)
                             }
                         }
-
-                        AgTextField(
-                            label: "新密码",
-                            placeholder: "输入新的 SSH 登录密码",
-                            text: $password,
-                            isSecure: false,
-                            monospaced: true,
-                            keyboard: .asciiCapable
-                        )
                     }
                 }
                 .padding(16)
@@ -346,7 +340,7 @@ struct UnlockKeySheet: View {
                     Text(srv.name.isEmpty ? srv.host : srv.name)
                         .font(.system(size: 14.5, weight: .medium))
                         .foregroundColor(AgPalette.textPrimary)
-                    Text("\(srv.username)@\(srv.host):\(srv.port)")
+                    Text(verbatim: "\(srv.username)@\(srv.host):\(srv.port)")
                         .font(AgFont.mono(11.5))
                         .foregroundColor(AgPalette.textMuted)
                 }
@@ -367,23 +361,35 @@ struct UnlockKeySheet: View {
         if !boundServers.isEmpty {
             VStack(spacing: 0) {
                 Divider().overlay(AgPalette.border)
-                AgPrimaryButton(title: "恢复密码登录", isLoading: isUnlocking) {
-                    guard canSubmit, !isUnlocking else { return }
-                    AgKeyboard.dismiss()
-                    isUnlocking = true
-                    let targetPass = password
-                    Task {
-                        results = await keys.unlockSSHKeyToPassword(
-                            keyId: key.id,
-                            serverIds: Array(selectedIds),
-                            password: targetPass
-                        )
-                        isUnlocking = false
+                VStack(alignment: .leading, spacing: 10) {
+                    AgTextField(
+                        label: "新密码",
+                        placeholder: "输入新的 SSH 登录密码",
+                        text: $password,
+                        isSecure: false,
+                        monospaced: true,
+                        keyboard: .asciiCapable
+                    )
+
+                    AgPrimaryButton(title: "恢复密码登录", isLoading: isUnlocking) {
+                        guard canSubmit, !isUnlocking else { return }
+                        AgKeyboard.dismiss()
+                        isUnlocking = true
+                        let targetPass = password
+                        Task {
+                            results = await keys.unlockSSHKeyToPassword(
+                                keyId: key.id,
+                                serverIds: Array(selectedIds),
+                                password: targetPass
+                            )
+                            isUnlocking = false
+                        }
                     }
+                    .disabled(!canSubmit)
+                    .opacity(!canSubmit && !isUnlocking ? 0.45 : 1.0)
                 }
-                .disabled(!canSubmit)
-                .opacity(!canSubmit && !isUnlocking ? 0.45 : 1.0)
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
             .background(AgPalette.bg.opacity(0.96))
         }

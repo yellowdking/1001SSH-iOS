@@ -32,8 +32,8 @@ final class SettingsStore: ObservableObject {
     private let kTouchSensitivity = "ssh1001.touchSensitivity"
     private let kTouchInertia = "ssh1001.touchInertiaEnabled"
     private var suppressSettingsCallback = false
-    static let fallbackVersion = "2.7.11"
-    static let buildNumber = 20711
+    static let fallbackVersion = "2.7.12"
+    static let buildNumber = 20712
 
     init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, defaults: UserDefaults = .standard) {
         self.core = core
