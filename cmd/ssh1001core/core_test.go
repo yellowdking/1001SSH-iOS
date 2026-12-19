@@ -12,7 +12,7 @@ import (
 	"github.com/yellowdking/1001SSH/core/updater"
 )
 
-const testVersion = "2.7.12"
+const testVersion = "2.8.0"
 
 func call[T any](t *testing.T, method, payload string) T {
 	t.Helper()
@@ -124,8 +124,8 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	if !json.Valid([]byte(upd)) {
 		t.Fatalf("checkUpdates invalid json: %s", upd)
 	}
-	if !updater.IsNewerVersion(testVersion, "2.7.13") || updater.IsNewerVersion(testVersion, "2.7.12") {
-		t.Fatal("version comparison for 2.7.12 broken")
+	if !updater.IsNewerVersion(testVersion, "2.8.1") || updater.IsNewerVersion(testVersion, "2.8.0") {
+		t.Fatal("version comparison for 2.8.0 broken")
 	}
 
 	proxyRes := call[models.ProxyTestResult](t, "testAppProxy", `{}`)
@@ -173,5 +173,19 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 	savedSetipV3 := call[models.SetipServerConfig](t, "setipSaveServerConfig", `{"serverId":"`+srv.ID+`","mode":"local","rules":[{"ports":"443","regions":"china","enabled":true}],"lastPushedScriptVersion":"3.2.4"}`)
 	if savedSetipV3.LastPushedScriptVersion != "3.2.4" {
 		t.Fatalf("expected LastPushedScriptVersion 3.2.4, got %+v", savedSetipV3)
+	}
+
+	// WebDAV redacted view + clear RPC
+	wdView := call[models.WebDAVSyncView](t, "saveWebDAVConfig", `{"enabled":false,"url":"https://192.168.1.10:5006/1001ssh","username":"nas","password":"pw","syncPassword":"sync-pw","insecureSkipVerify":true}`)
+	if !wdView.Configured || !wdView.HasURL || !wdView.HasUsername || !wdView.HasPassword || !wdView.HasSyncPassword {
+		t.Fatalf("unexpected WebDAV view after save: %+v", wdView)
+	}
+	rawWD := globalEngine.CallJSON("getWebDAVConfig", `{}`)
+	if strings.Contains(rawWD, "192.168.1.10") || strings.Contains(rawWD, `"nas"`) {
+		t.Fatalf("getWebDAVConfig leaked connection details: %s", rawWD)
+	}
+	clearedWD := call[models.WebDAVSyncView](t, "clearWebDAVConfig", `{}`)
+	if clearedWD.Configured || clearedWD.HasURL || clearedWD.HasUsername || clearedWD.HasPassword || clearedWD.HasSyncPassword {
+		t.Fatalf("clearWebDAVConfig failed: %+v", clearedWD)
 	}
 }

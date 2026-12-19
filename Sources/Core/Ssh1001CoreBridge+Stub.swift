@@ -27,6 +27,7 @@ final class Ssh1001CoreStubState {
     var setipCacheUpdatedAt: String = ""
     var setipScriptVersion: String = "3.2.4"
     var remoteProxies: [String: RemoteProxyStatus] = [:]
+    var webdavView: WebDAVSyncView = WebDAVSyncView()
 
     func resetForInit(dataDir: String) {
         lockState = VaultLockState(
@@ -50,6 +51,7 @@ final class Ssh1001CoreStubState {
         setipCacheUpdatedAt = ""
         setipScriptVersion = "3.2.4"
         remoteProxies.removeAll()
+        webdavView = WebDAVSyncView()
     }
 
     @discardableResult
@@ -630,6 +632,37 @@ extension Ssh1001CoreBridge {
                 return fail("URL 仅支持 http/https")
             }
             return fail("会话不存在或未连接")
+        case "getWebDAVConfig":
+            return try okVal(stub.webdavView)
+        case "saveWebDAVConfig":
+            let req = try JSONDecoder().decode(WebDAVSyncSaveRequest.self, from: pData)
+            let hasUrl = !req.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (req.keepExistingUrl && stub.webdavView.hasUrl)
+            let hasUser = !req.username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (req.keepExistingUsername && stub.webdavView.hasUsername)
+            let hasPw = !req.password.isEmpty || (req.keepExistingPassword && stub.webdavView.hasPassword)
+            let hasSyncPw = !req.syncPassword.isEmpty || (req.keepExistingSyncPassword && stub.webdavView.hasSyncPassword)
+            stub.webdavView = WebDAVSyncView(
+                configured: hasUrl && hasSyncPw,
+                enabled: req.enabled,
+                hasUrl: hasUrl,
+                hasUsername: hasUser,
+                hasPassword: hasPw,
+                hasSyncPassword: hasSyncPw,
+                insecureSkipVerify: req.insecureSkipVerify,
+                lastSyncAt: stub.webdavView.lastSyncAt,
+                syncing: false,
+                lastError: ""
+            )
+            return try okVal(stub.webdavView)
+        case "testWebDAVConnection":
+            return try okVal(WebDAVTestResult(ok: true, latencyMs: 12, remoteExists: false, message: "已连通 12ms"))
+        case "syncWebDAVNow":
+            stub.webdavView.lastSyncAt = ISO8601DateFormatter().string(from: Date())
+            return try okVal(stub.webdavView)
+        case "restoreWebDAVSync":
+            return try okVal(WebDAVRestoreResult(serverCount: stub.servers.count, keyCount: stub.keys.count, syncedAt: ISO8601DateFormatter().string(from: Date())))
+        case "clearWebDAVConfig":
+            stub.webdavView = WebDAVSyncView()
+            return try okVal(stub.webdavView)
         default:
             return "{\"ok\":true,\"data\":null}"
         }

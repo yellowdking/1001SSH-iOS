@@ -8,33 +8,25 @@ struct SettingsSecurityCard: View {
     @State private var manualHostInput = ""
 
     private let autoLockOptions: [(Int, String)] = [
-        (0, "关闭"),
+        (0, "不自动"),
         (1, "1分钟"),
         (5, "5分钟"),
         (15, "15分钟"),
-        (30, "30分钟")
+        (30, "30分钟"),
+        (60, "60分钟")
     ]
 
     private var lockConfigured: Bool {
-        lock.lockState.hasPassword || lock.biometricUnlockEnabled
+        lock.lockState.hasPassword
     }
 
     var body: some View {
         VStack(spacing: 12) {
             AgCard {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("安全锁定")
+                    Text("软件锁定")
                         .font(.system(size: 15.5, weight: .semibold))
                         .foregroundColor(AgPalette.textPrimary)
-
-                    AgSwitchRow(
-                        title: lock.biometricTitle,
-                        isOn: Binding(
-                            get: { lock.biometricUnlockEnabled },
-                            set: { lock.setBiometricUnlock($0) }
-                        ),
-                        disabled: !lock.biometricAvailable && !lock.biometricUnlockEnabled
-                    )
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("自动锁定")
@@ -60,7 +52,7 @@ struct SettingsSecurityCard: View {
 
                     HStack(spacing: 10) {
                         AgSecondaryButton(
-                            title: lock.lockState.hasPassword ? "修改主密码" : "设置主密码",
+                            title: lock.lockState.hasPassword ? "修改密码" : "设置密码",
                             icon: "lock.rotation",
                             tint: AgPalette.cyan
                         ) {
@@ -207,23 +199,23 @@ private struct MasterPasswordSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if hasExistingPassword {
                         AgTextField(
-                            label: "当前主密码",
-                            placeholder: "输入当前主密码",
+                            label: "当前密码",
+                            placeholder: "输入当前密码",
                             text: $currentPassword,
                             isSecure: true
                         )
                     }
 
                     AgTextField(
-                        label: "新主密码",
-                        placeholder: hasExistingPassword ? "留空则移除主密码" : "输入新主密码",
+                        label: "新密码",
+                        placeholder: hasExistingPassword ? "留空则关闭锁定" : "输入新密码",
                         text: $newPassword,
                         isSecure: true
                     )
 
                     AgTextField(
-                        label: "确认新主密码",
-                        placeholder: "再次输入新主密码",
+                        label: "确认新密码",
+                        placeholder: "再次输入新密码",
                         text: $confirmPassword,
                         isSecure: true
                     )
@@ -241,7 +233,7 @@ private struct MasterPasswordSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AgPalette.bg.ignoresSafeArea())
-            .navigationTitle(hasExistingPassword ? "修改主密码" : "设置主密码")
+            .navigationTitle(hasExistingPassword ? "修改锁定密码" : "设置锁定密码")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -255,15 +247,15 @@ private struct MasterPasswordSheet: View {
     private func submit() {
         guard !isSaving else { return }
         if !hasExistingPassword && newPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            errorText = newPassword.isEmpty ? "请输入新主密码" : "主密码不能仅包含空白字符"
+            errorText = newPassword.isEmpty ? "请输入新密码" : "密码不能仅包含空白字符"
             return
         }
         if hasExistingPassword && !newPassword.isEmpty && newPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            errorText = "主密码不能仅包含空白字符"
+            errorText = "密码不能仅包含空白字符"
             return
         }
         if newPassword != confirmPassword {
-            errorText = "两次输入的新密码不一致"
+            errorText = "两次输入的密码不一致"
             return
         }
         AgKeyboard.dismiss()

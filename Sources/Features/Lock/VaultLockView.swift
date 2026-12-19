@@ -7,24 +7,11 @@ struct VaultLockView: View {
     @State private var isBusy = false
     @State private var errorMessage: String?
     @State private var showResetConfirm = false
-    @State private var didAutoTriggerBiometrics = false
     @FocusState private var passwordFocused: Bool
 
-    private var canUsePasscodeFallback: Bool {
-        !lock.lockState.hasPassword && lock.biometricUnlockEnabled && lock.devicePasscodeAvailable
-    }
-
-    private var canUseBiometrics: Bool {
-        lock.canUnlockWithBiometricsNow
-    }
-
-    private var biometricButtonTitle: String {
-        lock.biometricAvailable ? lock.biometricTitle : "锁屏密码解锁"
-    }
-
-    private var biometricIconName: String {
-        if !lock.biometricAvailable { return "key.fill" }
-        return lock.biometricTitle.contains("面容") ? "faceid" : "touchid"
+    private var hasStartupError: Bool {
+        if let err = lock.startupError, !err.isEmpty { return true }
+        return false
     }
 
     var body: some View {
@@ -41,64 +28,59 @@ struct VaultLockView: View {
                                 .font(.system(size: 19, weight: .semibold))
                                 .foregroundColor(AgPalette.textPrimary)
 
-                        if lock.lockState.hasPassword {
-                            VStack(spacing: 12) {
-                                AgTextField(
-                                    label: "主密码",
-                                    placeholder: "输入主密码",
-                                    text: $password,
-                                    isSecure: true
-                                )
-                                .focused($passwordFocused)
-                                .submitLabel(.go)
-                                .onSubmit {
-                                    submitPassword()
-                                }
-                                .onChange(of: password) { _ in
-                                    if errorMessage != nil {
-                                        errorMessage = nil
+                            if lock.lockState.hasPassword && !hasStartupError {
+                                VStack(spacing: 12) {
+                                    AgTextField(
+                                        label: "锁定密码",
+                                        placeholder: "输入密码",
+                                        text: $password,
+                                        isSecure: true
+                                    )
+                                    .focused($passwordFocused)
+                                    .submitLabel(.go)
+                                    .onSubmit {
+                                        submitPassword()
+                                    }
+                                    .onChange(of: password) { _ in
+                                        if errorMessage != nil {
+                                            errorMessage = nil
+                                        }
+                                    }
+
+                                    AgPrimaryButton(
+                                        title: "解锁",
+                                        icon: "lock.open.fill",
+                                        isLoading: isBusy
+                                    ) {
+                                        submitPassword()
                                     }
                                 }
+                            }
 
-                                AgPrimaryButton(
-                                    title: "解锁",
-                                    icon: "lock.open.fill",
+                            if let displayedError = lock.startupError ?? errorMessage, !displayedError.isEmpty {
+                                AgBanner(text: displayedError, color: AgPalette.red)
+                            }
+
+                            if hasStartupError {
+                                AgSecondaryButton(
+                                    title: "重置",
+                                    tint: AgPalette.red,
                                     isLoading: isBusy
                                 ) {
-                                    submitPassword()
+                                    showResetConfirm = true
                                 }
+                            } else {
+                                Button {
+                                    showResetConfirm = true
+                                } label: {
+                                    Text("重置")
+                                        .font(.system(size: 13))
+                                        .foregroundColor(AgPalette.textMuted)
+                                        .padding(.top, 4)
+                                }
+                                .buttonStyle(.plain)
+                                .disabled(isBusy)
                             }
-                        }
-
-                        if canUseBiometrics {
-                            AgSecondaryButton(
-                                title: biometricButtonTitle,
-                                icon: biometricIconName,
-                                tint: AgPalette.cyan,
-                                isLoading: isBusy && !lock.lockState.hasPassword
-                            ) {
-                                triggerBiometrics()
-                            }
-                        }
-
-                            if !lock.lockState.hasPassword && !canUseBiometrics {
-                                AgBanner(text: "未开启生物识别或锁屏密码", color: AgPalette.amber)
-                            }
-
-                            if let errorMessage, !errorMessage.isEmpty {
-                                AgBanner(text: errorMessage, color: AgPalette.red)
-                            }
-
-                            Button {
-                                showResetConfirm = true
-                            } label: {
-                                Text("重置")
-                                    .font(.system(size: 13))
-                                    .foregroundColor(AgPalette.textMuted)
-                                    .padding(.top, 4)
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(isBusy)
                         }
                     }
                     .frame(maxWidth: 420)
@@ -111,11 +93,7 @@ struct VaultLockView: View {
         }
         .background(AgWorkspaceBackgroundView())
         .task {
-            guard !didAutoTriggerBiometrics else { return }
-            didAutoTriggerBiometrics = true
-            if canUseBiometrics {
-                triggerBiometrics()
-            } else if lock.lockState.hasPassword {
+            if lock.lockState.hasPassword && !hasStartupError {
                 passwordFocused = true
             }
         }
@@ -125,14 +103,14 @@ struct VaultLockView: View {
                 performReset()
             }
         } message: {
-            Text("确定清空现有配置并重新初始化？")
+            Text("将备份旧数据并清空本地主机与密钥，确定继续？")
         }
     }
 
     private func submitPassword() {
         guard !isBusy else { return }
         if password.isEmpty {
-            errorMessage = "请输入主密码"
+            errorMessage = "请输入密码"
             return
         }
         isBusy = true
@@ -144,21 +122,8 @@ struct VaultLockView: View {
             if ok {
                 password = ""
             } else {
-                errorMessage = "主密码错误"
+                errorMessage = "密码错误"
                 AgHaptics.notify(.error)
-            }
-        }
-    }
-
-    private func triggerBiometrics() {
-        guard !isBusy else { return }
-        isBusy = true
-        errorMessage = nil
-        Task {
-            await lock.unlockWithBiometrics()
-            isBusy = false
-            if lock.lockState.locked && !lock.lockState.hasPassword {
-                errorMessage = "验证未通过"
             }
         }
     }

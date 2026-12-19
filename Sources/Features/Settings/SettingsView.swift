@@ -84,7 +84,7 @@ struct SettingsView: View {
 
     private var displayVersion: String {
         let trimmed = settingsStore.appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "v2.7.12" }
+        if trimmed.isEmpty { return "v2.8.0" }
         return trimmed.lowercased().hasPrefix("v") ? trimmed : "v\(trimmed)"
     }
 
@@ -130,6 +130,7 @@ struct SettingsView: View {
             AgReadableContainer(maxWidth: 760) {
                 VStack(spacing: 12) {
                     navigationCardsSection
+                    SettingsWebdavCard()
                     appProxyCard
                     SettingsSecurityCard()
                     SnapshotsSectionView()

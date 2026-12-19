@@ -106,8 +106,13 @@ final class AppCoordinator: ObservableObject {
             }
         }
         lock.onLockedCleanup = { [weak self] in self?.resetAllStores() }
+        lock.onResetUninitializedVault = { [weak self] in
+            guard let self else { throw Ssh1001CoreError.notInitialized }
+            return try await self.discardAndReinitializeVault()
+        }
         sync.onDataImported = { [weak self] in await self?.refreshAll() }
         snapshots.onSnapshotRestored = { [weak self] in await self?.refreshAll() }
+        settings.onWebdavRestored = { [weak self] in await self?.refreshAll() }
         // Inspect emitted newState directly (or after didSet on main queue) because @Published emits during willSet.
         lock.$lockState
             .dropFirst()
@@ -145,7 +150,6 @@ final class AppCoordinator: ObservableObject {
     }
 
     private func performBootstrap() async {
-        lock.refreshBiometricCapability()
         do {
             let (dataDir, tempDir) = try prepareSandboxDirectories()
             sftp.tempDir = tempDir
@@ -153,17 +157,14 @@ final class AppCoordinator: ObservableObject {
             let devName = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
             wireCoreCallbacks()
 
-            var initState = try await core.initialize(
+            let initState = try await core.initialize(
                 dataDir: dataDir.path, tempDir: tempDir.path,
                 deviceName: devName.isEmpty ? AgDevice.defaultDeviceLabel : devName,
                 appVersion: settings.appVersion, deviceKeyHex: deviceKeyHex
             )
-            if !initState.locked && !initState.hasPassword && lock.biometricUnlockEnabled
-                && (lock.biometricAvailable || lock.devicePasscodeAvailable) {
-                let _: Bool = (try? await core.callEmpty("lockVault")) ?? true
-                initState.locked = true
-            }
+            lock.startupError = nil
             lock.lockState = initState
+            lock.touchInteraction()
             isInitializing = false
             bgGuard.startMonitoringNetwork()
 
@@ -173,9 +174,34 @@ final class AppCoordinator: ObservableObject {
                 if settings.settings.checkUpdatesOnStartup { Task { await settings.checkUpdatesQuietly() } }
             }
         } catch {
+            lock.startupError = error.localizedDescription
+            lock.lockState = VaultLockState(locked: true, hasPassword: false)
             isInitializing = false
             toast.show(error.localizedDescription, isError: true)
         }
+    }
+
+    private func discardAndReinitializeVault() async throws -> VaultLockState {
+        let (dataDir, tempDir) = try prepareSandboxDirectories()
+        sftp.tempDir = tempDir
+        let vaultFile = dataDir.appendingPathComponent("gsshconfig/vault.gsv")
+        let fm = FileManager.default
+        if fm.fileExists(atPath: vaultFile.path) {
+            let backup = vaultFile.deletingLastPathComponent()
+                .appendingPathComponent("vault.gsv.bak.\(Int(Date().timeIntervalSince1970))")
+            try? fm.moveItem(at: vaultFile, to: backup)
+        }
+        keychain.resetDeviceKey()
+        let deviceKeyHex = try keychain.loadOrCreateDeviceKeyHex()
+        let devName = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        wireCoreCallbacks()
+        let state = try await core.initialize(
+            dataDir: dataDir.path, tempDir: tempDir.path,
+            deviceName: devName.isEmpty ? AgDevice.defaultDeviceLabel : devName,
+            appVersion: settings.appVersion, deviceKeyHex: deviceKeyHex
+        )
+        bgGuard.startMonitoringNetwork()
+        return state
     }
 
     private func prepareSandboxDirectories() throws -> (URL, URL) {
@@ -293,6 +319,10 @@ final class AppCoordinator: ObservableObject {
                 terminal.handleProxyDownloadProgress(prog)
                 ops.handleProxyDownloadProgress(prog)
             }
+        case "webdav:status":
+            if !lock.isLocked, let wd = env.webdav {
+                settings.handleWebdavStatus(wd)
+            }
         case "vault:locked":
             lock.applyLockedUICleanup()
         default:
@@ -340,10 +370,8 @@ final class AppCoordinator: ObservableObject {
             bgGuard.handleDidEnterBackground(hasActiveWork: hasWork)
         case .active:
             router.isSceneActive = true
-            lock.refreshBiometricCapability()
             var willLock = false
-            if let bgTime = lock.enteredBackgroundAt, protected, !lock.isLocked,
-               lock.autoLockMinutes > 0, Date().timeIntervalSince(bgTime) >= Double(lock.autoLockMinutes * 60) {
+            if lock.shouldAutoLock(since: lock.enteredBackgroundAt) {
                 willLock = true
                 lock.enteredBackgroundAt = nil
                 lock.applyLockedUICleanup()
@@ -352,6 +380,7 @@ final class AppCoordinator: ObservableObject {
             } else {
                 lock.enteredBackgroundAt = nil
                 lock.showPrivacyShield = false
+                lock.touchInteraction()
             }
             let activeTerm = !lock.isLocked && router.selectedTab == .terminal && (terminal.activeSession?.isConnected == true)
             bgGuard.handleWillEnterForeground(activeTerminalVisible: activeTerm)

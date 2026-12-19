@@ -20,7 +20,7 @@ final class SecurityAndModelsTests: XCTestCase {
         let deviceKeyHex = String(repeating: "a5", count: 32)
         let initState = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-iPhone", appVersion: "2.7.12", deviceKeyHex: deviceKeyHex
+            deviceName: "XCTest-iPhone", appVersion: "2.8.0", deviceKeyHex: deviceKeyHex
         )
         XCTAssertFalse(initState.locked)
         XCTAssertFalse(initState.hasPassword)
@@ -333,7 +333,7 @@ final class SecurityAndModelsTests: XCTestCase {
         addTeardownBlock { try? fm.removeItem(at: rootDir) }
         let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-\(tag)", appVersion: "2.7.12",
+            deviceName: "XCTest-\(tag)", appVersion: "2.8.0",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -369,6 +369,47 @@ final class SecurityAndModelsTests: XCTestCase {
         XCTAssertEqual(app.lock.autoLockMinutes, 0)
         app.lock.setAutoLockMinutes(15)
         XCTAssertEqual(app.lock.autoLockMinutes, 15)
+        app.lock.setAutoLockMinutes(60)
+        XCTAssertEqual(app.lock.autoLockMinutes, 60)
+    }
+
+    @MainActor
+    func testWebDAVRedactedConfigKeepExistingAndClear() async throws {
+        let app = try await makeCoordinator(tag: "webdav", keyByte: "a9")
+        let req = WebDAVSyncSaveRequest(
+            enabled: false,
+            url: "https://192.168.1.10:5006/1001ssh",
+            username: "nas",
+            password: "dav-password",
+            syncPassword: "sync-password",
+            insecureSkipVerify: true
+        )
+        let savedOK = await app.settings.saveWebdavConfig(req)
+        XCTAssertTrue(savedOK)
+        XCTAssertTrue(app.settings.webdavView.configured)
+        XCTAssertTrue(app.settings.webdavView.hasUrl)
+        XCTAssertTrue(app.settings.webdavView.hasUsername)
+        XCTAssertTrue(app.settings.webdavView.hasPassword)
+        XCTAssertTrue(app.settings.webdavView.hasSyncPassword)
+
+        let keepReq = SettingsStore.buildWebdavSaveRequest(
+            view: app.settings.webdavView,
+            enabled: true,
+            urlInput: "",
+            usernameInput: "",
+            passwordInput: "",
+            syncPasswordInput: "",
+            insecureSkipVerify: true
+        )
+        XCTAssertTrue(keepReq.keepExistingUrl)
+        XCTAssertTrue(keepReq.keepExistingUsername)
+        XCTAssertTrue(keepReq.keepExistingPassword)
+        XCTAssertTrue(keepReq.keepExistingSyncPassword)
+
+        let clearedOK = await app.settings.clearWebdavConfig()
+        XCTAssertTrue(clearedOK)
+        XCTAssertFalse(app.settings.webdavView.configured)
+        XCTAssertFalse(app.settings.webdavView.hasUrl)
     }
 
     @MainActor

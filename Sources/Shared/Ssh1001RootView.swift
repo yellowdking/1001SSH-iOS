@@ -22,6 +22,7 @@ struct Ssh1001RootView: View {
     @State private var keyboardVisible = false
     @State private var sidebarSelection: SidebarDestination? = .servers
     @State private var detailNavPath = NavigationPath()
+    private let idleAutoLockTimer = Timer.publish(every: 15, on: .main, in: .common).autoconnect()
 
     private var activeSessionBadgeCount: Int {
         terminal.sessions.filter { session in
@@ -74,6 +75,15 @@ struct Ssh1001RootView: View {
             if keyboardVisible {
                 keyboardVisible = false
             }
+        }
+        .background(
+            PassiveWindowActivityObserver {
+                lock.touchInteraction()
+            }
+        )
+        .onReceive(idleAutoLockTimer) { now in
+            guard router.isSceneActive, lock.shouldAutoLock(since: lock.lastInteractionAt, now: now) else { return }
+            Task { await lock.lockNow() }
         }
     }
 
@@ -294,5 +304,61 @@ private struct FloatingToastBanner: View {
             .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
         }
         .buttonStyle(.plain)
+    }
+}
+
+private final class PassiveActivityGestureRecognizer: UIGestureRecognizer {
+    var onActivity: (() -> Void)?
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onActivity?()
+        state = .failed
+    }
+}
+
+private struct PassiveWindowActivityObserver: UIViewRepresentable {
+    let onActivity: () -> Void
+
+    final class ObserverView: UIView {
+        var onActivity: (() -> Void)?
+        private weak var attachedWindow: UIWindow?
+        private var recognizer: PassiveActivityGestureRecognizer?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let prev = attachedWindow, let rec = recognizer {
+                prev.removeGestureRecognizer(rec)
+            }
+            attachedWindow = window
+            guard let window else {
+                recognizer = nil
+                return
+            }
+            let rec = PassiveActivityGestureRecognizer()
+            rec.onActivity = { [weak self] in self?.onActivity?() }
+            rec.cancelsTouchesInView = false
+            rec.delaysTouchesBegan = false
+            rec.delaysTouchesEnded = false
+            window.addGestureRecognizer(rec)
+            recognizer = rec
+        }
+
+        deinit {
+            if let prev = attachedWindow, let rec = recognizer {
+                prev.removeGestureRecognizer(rec)
+            }
+        }
+    }
+
+    func makeUIView(context: Context) -> ObserverView {
+        let view = ObserverView(frame: .zero)
+        view.isUserInteractionEnabled = false
+        view.backgroundColor = .clear
+        view.onActivity = onActivity
+        return view
+    }
+
+    func updateUIView(_ uiView: ObserverView, context: Context) {
+        uiView.onActivity = onActivity
     }
 }

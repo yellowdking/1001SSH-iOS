@@ -19,7 +19,7 @@ final class V230FeaturesTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v230-\(tag)",
-            appVersion: "2.7.12",
+            appVersion: "2.8.0",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
@@ -30,9 +30,9 @@ final class V230FeaturesTests: XCTestCase {
     @MainActor
     func testVersion230EightChipAutocompleteAndTwoCharCategoryBadges() async throws {
         let app = try await makeCoordinator(tag: "ac8", keyByte: "f1")
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.7.12")
-        XCTAssertEqual(SettingsStore.buildNumber, 20712)
-        XCTAssertEqual(app.settings.appVersion, "2.7.12")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.0")
+        XCTAssertEqual(SettingsStore.buildNumber, 20800)
+        XCTAssertEqual(app.settings.appVersion, "2.8.0")
 
         let tenItems = (1...10).map { idx in
             CompletionItem(

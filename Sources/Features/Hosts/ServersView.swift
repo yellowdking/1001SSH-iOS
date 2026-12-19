@@ -26,7 +26,7 @@ struct ServersView: View {
     @State private var tunnelServerId: String?
 
     private var canLockVault: Bool {
-        lock.lockState.hasPassword || lock.biometricUnlockEnabled
+        lock.lockState.hasPassword
     }
 
     private var filteredServers: [ServerView] {

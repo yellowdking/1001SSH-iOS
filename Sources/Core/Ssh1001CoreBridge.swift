@@ -50,6 +50,7 @@ struct CoreEventEnvelope: Decodable, Sendable {
     let dockerUpdate: DockerUpdateSummary?
     let remoteProxy: RemoteProxyStatus?
     let proxyDownload: ProxyDownloadProgressEvent?
+    let webdav: WebDAVSyncView?
 }
 
 final class Ssh1001CoreBridge: @unchecked Sendable {

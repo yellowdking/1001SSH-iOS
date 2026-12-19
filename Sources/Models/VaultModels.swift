@@ -392,3 +392,157 @@ struct UpdateCheckResult: Codable, Equatable, Hashable, Sendable {
         publishedAt = c.decodeString(.publishedAt)
     }
 }
+
+struct WebDAVSyncSaveRequest: Codable, Equatable, Hashable, Sendable {
+    var enabled: Bool
+    var url: String
+    var keepExistingUrl: Bool
+    var username: String
+    var keepExistingUsername: Bool
+    var password: String
+    var keepExistingPassword: Bool
+    var syncPassword: String
+    var keepExistingSyncPassword: Bool
+    var insecureSkipVerify: Bool
+
+    init(
+        enabled: Bool = false,
+        url: String = "",
+        keepExistingUrl: Bool = false,
+        username: String = "",
+        keepExistingUsername: Bool = false,
+        password: String = "",
+        keepExistingPassword: Bool = false,
+        syncPassword: String = "",
+        keepExistingSyncPassword: Bool = false,
+        insecureSkipVerify: Bool = false
+    ) {
+        self.enabled = enabled
+        self.url = url
+        self.keepExistingUrl = keepExistingUrl
+        self.username = username
+        self.keepExistingUsername = keepExistingUsername
+        self.password = password
+        self.keepExistingPassword = keepExistingPassword
+        self.syncPassword = syncPassword
+        self.keepExistingSyncPassword = keepExistingSyncPassword
+        self.insecureSkipVerify = insecureSkipVerify
+    }
+}
+
+struct WebDAVSyncView: Codable, Equatable, Hashable, Sendable {
+    var configured: Bool
+    var enabled: Bool
+    var hasUrl: Bool
+    var hasUsername: Bool
+    var hasPassword: Bool
+    var hasSyncPassword: Bool
+    var insecureSkipVerify: Bool
+    var lastSyncAt: String
+    var syncing: Bool
+    var lastError: String
+
+    init(
+        configured: Bool = false,
+        enabled: Bool = false,
+        hasUrl: Bool = false,
+        hasUsername: Bool = false,
+        hasPassword: Bool = false,
+        hasSyncPassword: Bool = false,
+        insecureSkipVerify: Bool = false,
+        lastSyncAt: String = "",
+        syncing: Bool = false,
+        lastError: String = ""
+    ) {
+        self.configured = configured
+        self.enabled = enabled
+        self.hasUrl = hasUrl
+        self.hasUsername = hasUsername
+        self.hasPassword = hasPassword
+        self.hasSyncPassword = hasSyncPassword
+        self.insecureSkipVerify = insecureSkipVerify
+        self.lastSyncAt = lastSyncAt
+        self.syncing = syncing
+        self.lastError = lastError
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case configured, enabled, hasUrl, hasUsername, hasPassword, hasSyncPassword
+        case insecureSkipVerify, lastSyncAt, syncing, lastError
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        configured = c.decodeBool(.configured)
+        enabled = c.decodeBool(.enabled)
+        hasUrl = c.decodeBool(.hasUrl)
+        hasUsername = c.decodeBool(.hasUsername)
+        hasPassword = c.decodeBool(.hasPassword)
+        hasSyncPassword = c.decodeBool(.hasSyncPassword)
+        insecureSkipVerify = c.decodeBool(.insecureSkipVerify)
+        lastSyncAt = c.decodeString(.lastSyncAt)
+        syncing = c.decodeBool(.syncing)
+        lastError = c.decodeString(.lastError)
+    }
+}
+
+struct WebDAVTestResult: Codable, Equatable, Hashable, Sendable {
+    var ok: Bool
+    var latencyMs: Int64
+    var remoteExists: Bool
+    var message: String
+
+    init(ok: Bool = false, latencyMs: Int64 = 0, remoteExists: Bool = false, message: String = "") {
+        self.ok = ok
+        self.latencyMs = latencyMs
+        self.remoteExists = remoteExists
+        self.message = message
+    }
+
+    enum CodingKeys: String, CodingKey { case ok, latencyMs, remoteExists, message }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ok = c.decodeBool(.ok)
+        latencyMs = c.decodeInt64(.latencyMs)
+        remoteExists = c.decodeBool(.remoteExists)
+        message = c.decodeString(.message)
+    }
+}
+
+struct WebDAVRestoreResult: Codable, Equatable, Hashable, Sendable {
+    var serverCount: Int
+    var keyCount: Int
+    var shortcutCount: Int
+    var templateCount: Int
+    var tunnelCount: Int
+    var syncedAt: String
+
+    init(
+        serverCount: Int = 0,
+        keyCount: Int = 0,
+        shortcutCount: Int = 0,
+        templateCount: Int = 0,
+        tunnelCount: Int = 0,
+        syncedAt: String = ""
+    ) {
+        self.serverCount = serverCount
+        self.keyCount = keyCount
+        self.shortcutCount = shortcutCount
+        self.templateCount = templateCount
+        self.tunnelCount = tunnelCount
+        self.syncedAt = syncedAt
+    }
+
+    enum CodingKeys: String, CodingKey { case serverCount, keyCount, shortcutCount, templateCount, tunnelCount, syncedAt }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        serverCount = c.decodeInt(.serverCount)
+        keyCount = c.decodeInt(.keyCount)
+        shortcutCount = c.decodeInt(.shortcutCount)
+        templateCount = c.decodeInt(.templateCount)
+        tunnelCount = c.decodeInt(.tunnelCount)
+        syncedAt = c.decodeString(.syncedAt)
+    }
+}
