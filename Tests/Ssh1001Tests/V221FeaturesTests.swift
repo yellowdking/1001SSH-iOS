@@ -30,11 +30,11 @@ final class V221FeaturesTests: XCTestCase {
     func testVersionConsistency221AndBuild20201() {
         let app = AppCoordinator()
         XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.1")
-        XCTAssertEqual(SettingsStore.buildNumber, 20800)
+        XCTAssertEqual(SettingsStore.buildNumber, 20801)
         XCTAssertEqual(app.settings.appVersion, "2.8.1")
         let bundleBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         if let bundleBuild, !bundleBuild.isEmpty {
-            XCTAssertEqual(bundleBuild, "20800")
+            XCTAssertEqual(bundleBuild, "20801")
         }
     }
 
