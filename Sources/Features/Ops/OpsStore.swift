@@ -555,6 +555,7 @@ final class OpsStore: ObservableObject {
                     var merged = setipConfigByServer[serverId] ?? SetipServerConfig(serverId: serverId)
                     merged.serverId = serverId
                     merged.mode = inspected.mode
+                    merged.mirror = inspected.mirror
                     merged.rules = inspected.rules
                     merged.forwards = inspected.forwards
                     merged.whitelistV4 = inspected.whitelistV4

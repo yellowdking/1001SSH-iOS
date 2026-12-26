@@ -7,6 +7,7 @@ struct OpsSetipTabView: View {
     let session: SessionInfo
 
     @State private var mode: String = "local"
+    @State private var mirror: String = ""
     @State private var selectedRegions: [String] = ["china"]
     @State private var comboNameDraft: String = ""
     @State private var rulePortsDraft: String = ""
@@ -408,6 +409,14 @@ struct OpsSetipTabView: View {
                     keyboard: .asciiCapable
                 )
 
+                AgTextField(
+                    label: "下载加速",
+                    placeholder: "https://...",
+                    text: $mirror,
+                    monospaced: true,
+                    keyboard: .URL
+                )
+
                 Divider().overlay(AgPalette.border)
 
                 AgSwitchRow(title: "NPM 规则", isOn: $enableNpm)
@@ -477,6 +486,7 @@ struct OpsSetipTabView: View {
         return SetipServerConfig(
             serverId: session.serverId,
             mode: mode == "server" ? "server" : "local",
+            mirror: mirror.trimmingCharacters(in: .whitespacesAndNewlines),
             rules: rules,
             forwards: forwards,
             whitelistV4: whitelistV4.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -500,6 +510,7 @@ struct OpsSetipTabView: View {
 
     private func syncDrafts(from cfg: SetipServerConfig) {
         mode = cfg.mode == "server" ? "server" : "local"
+        mirror = cfg.mirror
         rules = cfg.rules
         forwards = cfg.forwards
         whitelistV4 = cfg.whitelistV4

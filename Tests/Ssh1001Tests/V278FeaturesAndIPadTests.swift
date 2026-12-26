@@ -18,7 +18,7 @@ final class V278FeaturesAndIPadTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-v278-\(tag)",
-            appVersion: "2.8.0",
+            appVersion: "2.8.1",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()

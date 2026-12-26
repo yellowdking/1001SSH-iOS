@@ -236,6 +236,7 @@ struct SetipPortForwardSpec: Codable, Equatable, Hashable, Sendable {
 struct SetipServerConfig: Codable, Equatable, Hashable, Sendable {
     var serverId: String
     var mode: String
+    var mirror: String
     var rules: [SetipRuleSpec]
     var forwards: [SetipPortForwardSpec]
     var whitelistV4: String
@@ -250,6 +251,7 @@ struct SetipServerConfig: Codable, Equatable, Hashable, Sendable {
     init(
         serverId: String = "",
         mode: String = "local",
+        mirror: String = "",
         rules: [SetipRuleSpec] = [],
         forwards: [SetipPortForwardSpec] = [],
         whitelistV4: String = "",
@@ -263,6 +265,7 @@ struct SetipServerConfig: Codable, Equatable, Hashable, Sendable {
     ) {
         self.serverId = serverId
         self.mode = mode
+        self.mirror = mirror
         self.rules = rules
         self.forwards = forwards
         self.whitelistV4 = whitelistV4
@@ -276,7 +279,7 @@ struct SetipServerConfig: Codable, Equatable, Hashable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case serverId, mode, rules, forwards, whitelistV4, whitelistV6
+        case serverId, mode, mirror, rules, forwards, whitelistV4, whitelistV6
         case enableNpm, npmGroups, npmCfRealIp, lastPushedListAt, lastPushedScriptVersion, lastAppliedAt
     }
 
@@ -285,6 +288,7 @@ struct SetipServerConfig: Codable, Equatable, Hashable, Sendable {
         serverId = c.decodeString(.serverId)
         let rawMode = c.decodeString(.mode, default: "local")
         mode = rawMode == "server" ? "server" : "local"
+        mirror = c.decodeString(.mirror)
         rules = c.decodeArray(.rules)
         forwards = c.decodeArray(.forwards)
         whitelistV4 = c.decodeString(.whitelistV4)
@@ -360,6 +364,7 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
     var needsScriptUpgrade: Bool?
     var arch: String
     var mode: String
+    var mirror: String
     var paused: Bool
     var unconfirmed: Bool
     var enableCron: Bool
@@ -385,6 +390,7 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
         needsScriptUpgrade: Bool? = nil,
         arch: String = "",
         mode: String = "local",
+        mirror: String = "",
         paused: Bool = false,
         unconfirmed: Bool = false,
         enableCron: Bool = false,
@@ -409,6 +415,7 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
         self.needsScriptUpgrade = needsScriptUpgrade
         self.arch = arch
         self.mode = mode
+        self.mirror = mirror
         self.paused = paused
         self.unconfirmed = unconfirmed
         self.enableCron = enableCron
@@ -427,7 +434,7 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case serverId, installed, legacyDetected, hasResiduals, version, localScriptVersion, needsScriptUpgrade
-        case arch, mode, paused, unconfirmed, enableCron
+        case arch, mode, mirror, paused, unconfirmed, enableCron
         case rules, forwards, whitelistV4, whitelistV6, enableNpm, npmGroups, npmCfRealIp
         case cacheFileCount, serverListUpdatedAt, localListUpdatedAt, needsListPush
     }
@@ -444,6 +451,7 @@ struct SetipInspectResult: Codable, Equatable, Hashable, Sendable {
         arch = c.decodeString(.arch)
         let rawMode = c.decodeString(.mode, default: "local")
         mode = rawMode == "server" ? "server" : "local"
+        mirror = c.decodeString(.mirror)
         paused = c.decodeBool(.paused)
         unconfirmed = c.decodeBool(.unconfirmed)
         enableCron = c.decodeBool(.enableCron)
