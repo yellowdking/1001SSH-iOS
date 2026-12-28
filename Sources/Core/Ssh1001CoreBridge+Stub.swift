@@ -282,7 +282,7 @@ extension Ssh1001CoreBridge {
         case "getSchemas":
             return try ok([String]())
         default:
-            return try invokeStubV220(method: method, pData: pData, fail: fail)
+            return try invokeStubOpsAndTunnels(method: method, pData: pData, fail: fail)
         }
     }
 
@@ -313,7 +313,7 @@ extension Ssh1001CoreBridge {
         return try ok(meta)
     }
 
-    private func invokeStubV220(
+    private func invokeStubOpsAndTunnels(
         method: String,
         pData: Data,
         fail: (String) -> String
@@ -419,11 +419,11 @@ extension Ssh1001CoreBridge {
             stub.snapshots.removeAll { $0.info.id == dict["id"] }
             return try okVal(true)
         default:
-            return try invokeStubV230(method: method, pData: pData, fail: fail)
+            return try invokeStubProxySetipAndDocker(method: method, pData: pData, fail: fail)
         }
     }
 
-    private func invokeStubV230(
+    private func invokeStubProxySetipAndDocker(
         method: String,
         pData: Data,
         fail: (String) -> String

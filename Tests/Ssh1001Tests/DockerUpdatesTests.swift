@@ -1,14 +1,13 @@
 import Foundation
-import UIKit
 import XCTest
 @testable import Ssh1001
 
-final class V278FeaturesAndIPadTests: XCTestCase {
+final class DockerUpdatesTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v278-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-docker-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -17,13 +16,136 @@ final class V278FeaturesAndIPadTests: XCTestCase {
         let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
-            deviceName: "XCTest-v278-\(tag)",
+            deviceName: "XCTest-docker-\(tag)",
             appVersion: "2.8.2",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()
         app.lock.lockState = state
         return app
+    }
+
+    @MainActor
+    func testComposeUpdatePromptCwdTransitionDismissalAndProgressEvents() throws {
+        let app = AppCoordinator()
+        app.lock.lockState = VaultLockState(locked: false, hasPassword: false)
+        app.terminal.sessions = [
+            SessionInfo(
+                sessionId: "s-comp",
+                serverId: "srv-1",
+                host: "10.0.0.10",
+                status: "connected",
+                homeDir: "/root",
+                currentDir: "/opt/stack"
+            )
+        ]
+        app.terminal.sessionCwds["s-comp"] = "/opt/stack"
+        app.terminal.activeSessionId = "s-comp"
+
+        // 1. Receive compose:update-available in /opt/stack -> activeComposePrompt is visible
+        let availJSON = """
+        {
+          "type": "compose:update-available",
+          "sessionId": "s-comp",
+          "dir": "/opt/stack",
+          "composePrompt": {
+            "sessionId": "s-comp",
+            "serverId": "srv-1",
+            "dir": "/opt/stack",
+            "composeFile": "docker-compose.yml",
+            "images": [
+              {
+                "service": "web",
+                "image": "nginx:1.27-alpine",
+                "localDigest": "sha256:111",
+                "remoteDigest": "sha256:222",
+                "hasUpdate": true
+              }
+            ],
+            "checkedAt": "2026-12-08T02:00:00Z"
+          }
+        }
+        """
+        let availEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(availJSON.utf8))
+        app.handleCoreEvent(availEnv)
+        XCTAssertEqual(app.terminal.activeComposePrompt?.dir, "/opt/stack")
+        XCTAssertEqual(app.terminal.activeComposePrompt?.images.first?.image, "nginx:1.27-alpine")
+
+        // 2. Dismissing hides activeComposePrompt for (s-comp, /opt/stack/) even with trailing slash normalization
+        app.terminal.dismissComposePrompt(sessionId: "s-comp", dir: "/opt/stack/")
+        XCTAssertNil(app.terminal.activeComposePrompt)
+
+        // Re-enable by clearing dismissed set, then verify CWD transition away from /opt/stack clears prompt
+        app.terminal.dismissedComposeDirs.removeAll()
+        XCTAssertNotNil(app.terminal.activeComposePrompt)
+
+        let cwdAwayJSON = #"{"type":"session:cwd","sessionId":"s-comp","cwd":"/var/log"}"#
+        let cwdAwayEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(cwdAwayJSON.utf8))
+        app.handleCoreEvent(cwdAwayEnv)
+        XCTAssertNil(app.terminal.activeComposePrompt)
+        XCTAssertNil(app.terminal.composePromptsBySession["s-comp"])
+
+        // 3. Re-enter /opt/stack, emit prompt again, then verify compose:update-progress & compose:update-cleared
+        app.terminal.handleCoreSessionCwdEvent(sessionId: "s-comp", path: "/opt/stack")
+        app.handleCoreEvent(availEnv)
+        XCTAssertNotNil(app.terminal.activeComposePrompt)
+
+        let progRunJSON = """
+        {
+          "type": "compose:update-progress",
+          "sessionId": "s-comp",
+          "dir": "/opt/stack",
+          "composeProgress": {
+            "sessionId": "s-comp",
+            "dir": "/opt/stack",
+            "mode": "proxy",
+            "stage": "pull",
+            "percent": 48,
+            "message": "拉取镜像 48%",
+            "done": false
+          }
+        }
+        """
+        let progRunEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(progRunJSON.utf8))
+        app.handleCoreEvent(progRunEnv)
+        XCTAssertEqual(app.terminal.activeComposeProgress?.percent, 48)
+        XCTAssertEqual(app.terminal.activeComposeProgress?.message, "拉取镜像 48%")
+        XCTAssertNil(app.ops.proxyPullProgressBySession["s-comp"])
+
+        app.ops.proxyPullingKeys.insert("s-comp|/opt/stack")
+        app.handleCoreEvent(progRunEnv)
+        XCTAssertEqual(app.ops.proxyPullProgressBySession["s-comp"]?.percent, 48)
+        app.ops.proxyPullingKeys.remove("s-comp|/opt/stack")
+
+        let progDoneJSON = """
+        {
+          "type": "compose:update-progress",
+          "sessionId": "s-comp",
+          "dir": "/opt/stack",
+          "composeProgress": {
+            "sessionId": "s-comp",
+            "dir": "/opt/stack",
+            "mode": "proxy",
+            "stage": "done",
+            "percent": 100,
+            "message": "已更新",
+            "done": true
+          }
+        }
+        """
+        let progDoneEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(progDoneJSON.utf8))
+        app.handleCoreEvent(progDoneEnv)
+        XCTAssertNil(app.terminal.activeComposeProgress)
+        XCTAssertNil(app.ops.proxyPullProgressBySession["s-comp"])
+        XCTAssertNil(app.terminal.activeComposePrompt)
+
+        // Explicit compose:update-cleared event also clears matching prompt
+        app.handleCoreEvent(availEnv)
+        XCTAssertNotNil(app.terminal.activeComposePrompt)
+        let clearJSON = #"{"type":"compose:update-cleared","sessionId":"s-comp","dir":"/opt/stack"}"#
+        let clearEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(clearJSON.utf8))
+        app.handleCoreEvent(clearEnv)
+        XCTAssertNil(app.terminal.activeComposePrompt)
     }
 
     func testDockerFormatHelpersAndVersionDiffStates() {
@@ -197,141 +319,5 @@ final class V278FeaturesAndIPadTests: XCTestCase {
         app.terminal.resizeTerminal(sessionId: "sess-dk-1", cols: 132, rows: 40)
         XCTAssertEqual(app.terminal.lastKnownTerminalGrid?.cols, 132)
         XCTAssertEqual(app.terminal.lastKnownTerminalGrid?.rows, 40)
-    }
-
-    @MainActor
-    func testIPadKeyboardOverlapAndHardwareKeyCommands() {
-        // 1. Floating / undocked iPad keyboard (small width compared to window bounds) reports 0 overlap
-        let screenBounds = CGRect(x: 0, y: 0, width: 1024, height: 768)
-        let floatingEndFrame = CGRect(x: 320, y: 420, width: 320, height: 240)
-        XCTAssertEqual(AgKeyboard.dockedOverlapHeight(localKeyboardFrame: floatingEndFrame, containerBounds: screenBounds), 0)
-
-        let dockedEndFrame = CGRect(x: 0, y: 468, width: 1024, height: 300)
-        XCTAssertEqual(AgKeyboard.dockedOverlapHeight(localKeyboardFrame: dockedEndFrame, containerBounds: screenBounds), 300)
-
-        // 2. TerminalKeyResponderView uses light keyboardAppearance, Option/Alt, F1-F12, and iPad Cmd HUD commands
-        let responder = TerminalKeyResponderView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
-        XCTAssertEqual(responder.keyboardAppearance, .light)
-
-        var sentSequences: [String] = []
-        var zoomedDeltas: [Int] = []
-        var openedOps = false
-        var openedSftp = false
-        var closedTab = false
-        var selectedTabs: [Int] = []
-
-        responder.onSendRawSequence = { sentSequences.append($0) }
-        responder.onZoomFontShortcut = { zoomedDeltas.append($0) }
-        responder.onOpenOpsShortcut = { openedOps = true }
-        responder.onOpenSftpShortcut = { openedSftp = true }
-        responder.onCloseTabShortcut = { closedTab = true }
-        responder.onSelectTabIndexShortcut = { selectedTabs.append($0) }
-
-        let cmds = responder.keyCommands ?? []
-        XCTAssertTrue(cmds.contains(where: { $0.input == UIKeyCommand.f1 }))
-        XCTAssertTrue(cmds.contains(where: { $0.input == UIKeyCommand.f12 }))
-        XCTAssertTrue(cmds.contains(where: { $0.input == "b" && $0.modifierFlags == [.alternate] }))
-        XCTAssertTrue(cmds.contains(where: { $0.input == "o" && $0.modifierFlags == [.command] && $0.discoverabilityTitle == "运维" }))
-        XCTAssertTrue(cmds.contains(where: { $0.input == "e" && $0.modifierFlags == [.command] && $0.discoverabilityTitle == "文件" }))
-        XCTAssertTrue(cmds.contains(where: { $0.input == "w" && $0.modifierFlags == [.command] && $0.discoverabilityTitle == "关闭会话" }))
-
-        if let f5 = cmds.first(where: { $0.input == UIKeyCommand.f5 }), let action = f5.action {
-            _ = responder.perform(action, with: f5)
-        }
-        if let altB = cmds.first(where: { $0.input == "b" && $0.modifierFlags == [.alternate] }), let action = altB.action {
-            _ = responder.perform(action, with: altB)
-        }
-        if let cmdPlus = cmds.first(where: { $0.input == "=" && $0.modifierFlags == [.command] }), let action = cmdPlus.action {
-            _ = responder.perform(action, with: cmdPlus)
-        }
-        if let cmdOps = cmds.first(where: { $0.input == "o" && $0.modifierFlags == [.command] }), let action = cmdOps.action {
-            _ = responder.perform(action, with: cmdOps)
-        }
-        if let cmdSftp = cmds.first(where: { $0.input == "e" && $0.modifierFlags == [.command] }), let action = cmdSftp.action {
-            _ = responder.perform(action, with: cmdSftp)
-        }
-        if let cmdClose = cmds.first(where: { $0.input == "w" && $0.modifierFlags == [.command] }), let action = cmdClose.action {
-            _ = responder.perform(action, with: cmdClose)
-        }
-        if let cmdTab3 = cmds.first(where: { $0.input == "3" && $0.modifierFlags == [.command] }), let action = cmdTab3.action {
-            _ = responder.perform(action, with: cmdTab3)
-        }
-
-        XCTAssertEqual(sentSequences, ["\u{1B}[15~", "\u{1B}b"])
-        XCTAssertEqual(zoomedDeltas, [1])
-        XCTAssertTrue(openedOps)
-        XCTAssertTrue(openedSftp)
-        XCTAssertTrue(closedTab)
-        XCTAssertEqual(selectedTabs, [2])
-    }
-
-    func testAppBundleIncludesCompiledAppIconMetadata() throws {
-        let hostBundle = Bundle(for: AppCoordinator.self)
-        guard hostBundle.bundlePath.hasSuffix(".app") else { return }
-        let plistURL = hostBundle.bundleURL.appendingPathComponent("Info.plist")
-        let plistData = try Data(contentsOf: plistURL)
-        let rawPlist = try PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
-        let info = rawPlist ?? hostBundle.infoDictionary ?? [:]
-        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
-            let icons = info[key] as? [String: Any]
-            let primary = icons?["CFBundlePrimaryIcon"] as? [String: Any]
-            XCTAssertEqual(primary?["CFBundleIconName"] as? String, "AppIcon", "Missing \(key) AppIcon in \(plistURL.path)")
-        }
-        XCTAssertNotNil(hostBundle.path(forResource: "Assets", ofType: "car"))
-    }
-
-    @MainActor
-    func testDisconnectIgnoresLateSessionStatusAndPreventsZombieTab() async throws {
-        let app = try await makeCoordinator(tag: "disconnect", keyByte: "f8")
-        app.terminal.sessions = [
-            SessionInfo(sessionId: "sess-close-1", serverId: "srv-1", serverName: "jp-nnb", host: "114.28.144.68", status: "connected"),
-            SessionInfo(sessionId: "sess-keep-2", serverId: "srv-2", serverName: "local", host: "192.168.5.38", status: "connected")
-        ]
-        app.terminal.activeSessionId = "sess-close-1"
-
-        await app.terminal.disconnect(sessionId: "sess-close-1")
-        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
-        XCTAssertEqual(app.terminal.activeSessionId, "sess-keep-2")
-
-        // Late Go Core "session:status" after disconnect must not resurrect the closed tab
-        app.terminal.handleSessionStatus(
-            SessionInfo(
-                sessionId: "sess-close-1",
-                serverId: "srv-1",
-                serverName: "jp-nnb",
-                host: "114.28.144.68",
-                status: "disconnected",
-                error: "已主动断开连接"
-            )
-        )
-        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
-
-        // Stray disconnected status for unknown session must not append a zombie tab
-        app.terminal.handleSessionStatus(
-            SessionInfo(
-                sessionId: "sess-stray",
-                serverId: "srv-9",
-                serverName: "stray",
-                host: "1.2.3.4",
-                status: "disconnected",
-                error: "已主动断开连接"
-            )
-        )
-        XCTAssertEqual(app.terminal.sessions.map(\.sessionId), ["sess-keep-2"])
-
-        // Unexpected disconnect on an open session still updates it in-place for reconnect
-        app.terminal.handleSessionStatus(
-            SessionInfo(
-                sessionId: "sess-keep-2",
-                serverId: "srv-2",
-                serverName: "local",
-                host: "192.168.5.38",
-                status: "disconnected",
-                error: "连接中断"
-            )
-        )
-        XCTAssertEqual(app.terminal.sessions.count, 1)
-        XCTAssertEqual(app.terminal.sessions.first?.status, "disconnected")
-        XCTAssertEqual(app.terminal.sessions.first?.error, "连接中断")
     }
 }

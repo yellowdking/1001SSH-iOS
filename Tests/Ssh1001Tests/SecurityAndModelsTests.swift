@@ -490,4 +490,195 @@ final class SecurityAndModelsTests: XCTestCase {
         XCTAssertTrue(app.batch.results.isEmpty)
         XCTAssertTrue(app.snapshots.snapshots.isEmpty)
     }
+
+    @MainActor
+    private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
+        let fm = FileManager.default
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-sec-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
+        let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
+        try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        addTeardownBlock { try? fm.removeItem(at: rootDir) }
+        let state = try await Ssh1001CoreBridge.shared.initialize(
+            dataDir: dataDir.path,
+            tempDir: tempDir.path,
+            deviceName: "XCTest-sec-\(tag)",
+            appVersion: "2.8.2",
+            deviceKeyHex: String(repeating: keyByte, count: 32)
+        )
+        let app = AppCoordinator()
+        app.lock.lockState = state
+        return app
+    }
+
+    func testLegacyAndExtendedModelDecodingAndDTOContract() throws {
+        // Legacy ServerView & ServerSaveRequest JSON without tmux fields must default safely
+        let legacyServerJSON = """
+        {"id":"srv-1","name":"Legacy","host":"10.0.0.1","port":22,"username":"root","authType":"password","hasPassword":true}
+        """
+        let legacyView = try JSONDecoder().decode(ServerView.self, from: Data(legacyServerJSON.utf8))
+        XCTAssertFalse(legacyView.tmuxAutoAttach)
+        XCTAssertEqual(legacyView.tmuxSessionName, "")
+
+        let legacyReqJSON = """
+        {"id":"srv-1","name":"Legacy","host":"10.0.0.1","port":22,"username":"root","authType":"password"}
+        """
+        let legacyReq = try JSONDecoder().decode(ServerSaveRequest.self, from: Data(legacyReqJSON.utf8))
+        XCTAssertFalse(legacyReq.tmuxAutoAttach)
+        XCTAssertEqual(legacyReq.tmuxSessionName, "")
+
+        // tmux fields round-trip
+        var extendedView = legacyView
+        extendedView.tmuxAutoAttach = true
+        extendedView.tmuxSessionName = "ops_main"
+        let convertedReq = extendedView.toSaveRequest()
+        XCTAssertTrue(convertedReq.tmuxAutoAttach)
+        XCTAssertEqual(convertedReq.tmuxSessionName, "ops_main")
+
+        // OpsSnapshot, PeerTransfer, BatchExecResult, VaultSnapshotInfo JSON decoding
+        let opsJSON = """
+        {
+          "ports":[{"proto":"tcp","localAddr":"0.0.0.0","port":443,"pid":99,"process":"nginx"}],
+          "processes":[{"pid":99,"user":"www-data","cpuPercent":12.5,"memPercent":3.2,"command":"nginx: worker"}],
+          "containers":[{"id":"a1b2c3d4e5f6","name":"web","image":"nginx:alpine","state":"running","status":"Up 2h","ports":"80/tcp"}],
+          "dockerAvailable":true,
+          "collectedAt":"2026-12-07T06:00:00Z"
+        }
+        """
+        let opsSnap = try JSONDecoder().decode(OpsSnapshot.self, from: Data(opsJSON.utf8))
+        XCTAssertTrue(opsSnap.dockerAvailable)
+        XCTAssertEqual(opsSnap.ports.first?.port, 443)
+        XCTAssertEqual(opsSnap.processes.first?.pid, 99)
+        XCTAssertEqual(opsSnap.containers.first?.isRunning, true)
+
+        let peerReq = SFTPPeerTransferRequest(srcSessionId: "s1", srcPaths: ["/etc/hosts"], dstServerId: "srv2", dstDir: "/tmp")
+        let peerData = try JSONEncoder().encode(peerReq)
+        let decodedPeerReq = try JSONDecoder().decode(SFTPPeerTransferRequest.self, from: peerData)
+        XCTAssertEqual(decodedPeerReq, peerReq)
+
+        let peerRes = try JSONDecoder().decode(
+            SFTPPeerTransferResult.self,
+            from: Data(#"{"filesTransferred":3,"bytesTransferred":4096,"dstDir":"/tmp"}"#.utf8)
+        )
+        XCTAssertEqual(peerRes.filesTransferred, 3)
+        XCTAssertEqual(peerRes.bytesTransferred, 4096)
+    }
+
+    @MainActor
+    func testDeleteServerAutoUnbindsSSHKey() async throws {
+        let app = try await makeCoordinator(tag: "keyunbind", keyByte: "b4")
+
+        let genOK = await app.keys.generateKey(name: "auto-unbind", algorithm: "ed25519", passphrase: "", comment: "")
+        XCTAssertTrue(genOK)
+        let key = try XCTUnwrap(app.keys.sshKeys.first(where: { $0.name == "auto-unbind" }))
+        XCTAssertEqual(key.usageCount, 0)
+
+        let savedOK = await app.hosts.saveServer(
+            ServerSaveRequest(
+                name: "KeyBoundHost",
+                host: "127.0.0.1",
+                port: 22,
+                username: "root",
+                authType: .key,
+                sshKeyId: key.id
+            )
+        )
+        XCTAssertTrue(savedOK)
+        let srv = try XCTUnwrap(app.hosts.servers.first(where: { $0.name == "KeyBoundHost" }))
+        XCTAssertEqual(app.keys.sshKeys.first(where: { $0.id == key.id })?.usageCount, 1)
+
+        await app.hosts.deleteServer(srv.id)
+        XCTAssertTrue(app.hosts.servers.isEmpty)
+        XCTAssertEqual(app.keys.sshKeys.first(where: { $0.id == key.id })?.usageCount, 0)
+
+        let renamedOK = await app.keys.renameKey(id: key.id, name: "auto-unbind-renamed")
+        XCTAssertTrue(renamedOK)
+        await app.keys.deleteKey(key.id)
+        XCTAssertFalse(app.keys.sshKeys.contains(where: { $0.id == key.id }))
+    }
+
+    @MainActor
+    func testSyncSnapshotAndTunnelModelDecoding() throws {
+        let overviewJSON = """
+        {
+          "localDeviceId":"dev-ios",
+          "localDeviceLabel":"iPhone 16 Pro",
+          "relay":{"mode":"default","officialUnlocked":true},
+          "pairedDevices":[],
+          "serverCount":4,
+          "keyCount":2,
+          "shortcutCount":7,
+          "templateCount":5,
+          "tunnelCount":3
+        }
+        """
+        let ov = try JSONDecoder().decode(SyncOverview.self, from: Data(overviewJSON.utf8))
+        XCTAssertEqual(ov.serverCount, 4)
+        XCTAssertEqual(ov.keyCount, 2)
+        XCTAssertEqual(ov.shortcutCount, 7)
+        XCTAssertEqual(ov.templateCount, 5)
+        XCTAssertEqual(ov.tunnelCount, 3)
+
+        let previewJSON = """
+        {
+          "previewId":"pv-1",
+          "schemaVersion":1,
+          "sourcePlatform":"windows",
+          "sourceDevice":"Workstation",
+          "serverCount":3,
+          "keyCount":1,
+          "shortcutCount":6,
+          "templateCount":4,
+          "tunnelCount":2
+        }
+        """
+        let pv = try JSONDecoder().decode(SyncReceivePreview.self, from: Data(previewJSON.utf8))
+        XCTAssertEqual(pv.tunnelCount, 2)
+
+        let inboxJSON = """
+        {
+          "itemId":"in-1",
+          "msgId":"m-1",
+          "senderDeviceId":"d-1",
+          "serverCount":2,
+          "keyCount":1,
+          "shortcutCount":5,
+          "templateCount":3,
+          "tunnelCount":4
+        }
+        """
+        let item = try JSONDecoder().decode(SyncInboxItem.self, from: Data(inboxJSON.utf8))
+        XCTAssertEqual(item.tunnelCount, 4)
+
+        let snapJSON = """
+        {
+          "id":"snap-1",
+          "createdAt":"2026-12-07T08:00:00Z",
+          "reason":"手动快照",
+          "sizeBytes":1024,
+          "serverCount":3,
+          "keyCount":2,
+          "shortcutCount":8,
+          "templateCount":5,
+          "tunnelCount":2
+        }
+        """
+        let snap = try JSONDecoder().decode(VaultSnapshotInfo.self, from: Data(snapJSON.utf8))
+        XCTAssertEqual(snap.shortcutCount, 8)
+        XCTAssertEqual(snap.templateCount, 5)
+        XCTAssertEqual(snap.tunnelCount, 2)
+
+        // Random-port tunnel endpoint summary (listenPort == 0)
+        let randomTunnel = TunnelView(
+            id: "t-rand",
+            serverId: "s-1",
+            mode: "local",
+            bindHost: "127.0.0.1",
+            listenPort: 0,
+            targetHost: "127.0.0.1",
+            targetPort: 5432
+        )
+        XCTAssertEqual(randomTunnel.endpointSummary, "127.0.0.1:随机 → 127.0.0.1:5432")
+    }
 }

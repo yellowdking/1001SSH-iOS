@@ -1,5 +1,54 @@
 import Foundation
 
+// MARK: - App Proxy Test
+
+struct AppProxyTestPayload: Codable, Equatable, Hashable, Sendable {
+    var type: String
+    var host: String
+    var port: Int
+    var username: String
+    var password: String
+
+    init(
+        type: String = "http",
+        host: String = "",
+        port: Int = 0,
+        username: String = "",
+        password: String = ""
+    ) {
+        self.type = type
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+    }
+}
+
+struct ProxyTestResult: Codable, Equatable, Hashable, Sendable {
+    var ok: Bool
+    var latencyMs: Int64
+    var message: String
+
+    init(ok: Bool = false, latencyMs: Int64 = 0, message: String = "") {
+        self.ok = ok
+        self.latencyMs = latencyMs
+        self.message = message
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case ok, latencyMs, message
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ok = c.decodeBool(.ok)
+        latencyMs = c.decodeInt64(.latencyMs)
+        message = c.decodeString(.message)
+    }
+}
+
+// MARK: - Session Remote Proxy & Download
+
 struct RemoteProxyStatus: Codable, Equatable, Hashable, Sendable {
     var sessionId: String
     var enabled: Bool

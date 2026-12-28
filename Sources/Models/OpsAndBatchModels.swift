@@ -341,3 +341,138 @@ struct VaultSnapshotInfo: Codable, Identifiable, Equatable, Hashable, Sendable {
         tunnelCount = c.decodeInt(.tunnelCount)
     }
 }
+
+// MARK: - Compose Update Watcher & Docker Proxy Pull Models
+
+struct ComposeImageUpdateItem: Codable, Equatable, Hashable, Sendable {
+    var service: String
+    var image: String
+    var localDigest: String
+    var remoteDigest: String
+    var localCreated: String
+    var remoteCreated: String
+    var hasUpdate: Bool
+
+    init(
+        service: String = "",
+        image: String = "",
+        localDigest: String = "",
+        remoteDigest: String = "",
+        localCreated: String = "",
+        remoteCreated: String = "",
+        hasUpdate: Bool = false
+    ) {
+        self.service = service
+        self.image = image
+        self.localDigest = localDigest
+        self.remoteDigest = remoteDigest
+        self.localCreated = localCreated
+        self.remoteCreated = remoteCreated
+        self.hasUpdate = hasUpdate
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case service, image, localDigest, remoteDigest, localCreated, remoteCreated, hasUpdate
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        service = c.decodeString(.service)
+        image = c.decodeString(.image)
+        localDigest = c.decodeString(.localDigest)
+        remoteDigest = c.decodeString(.remoteDigest)
+        localCreated = c.decodeString(.localCreated)
+        remoteCreated = c.decodeString(.remoteCreated)
+        hasUpdate = c.decodeBool(.hasUpdate)
+    }
+}
+
+struct ComposeUpdatePrompt: Codable, Equatable, Hashable, Sendable {
+    var sessionId: String
+    var serverId: String
+    var dir: String
+    var composeFile: String
+    var images: [ComposeImageUpdateItem]
+    var checkedAt: String
+
+    init(
+        sessionId: String = "",
+        serverId: String = "",
+        dir: String = "",
+        composeFile: String = "",
+        images: [ComposeImageUpdateItem] = [],
+        checkedAt: String = ""
+    ) {
+        self.sessionId = sessionId
+        self.serverId = serverId
+        self.dir = dir
+        self.composeFile = composeFile
+        self.images = images
+        self.checkedAt = checkedAt
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId, serverId, dir, composeFile, images, checkedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = c.decodeString(.sessionId)
+        serverId = c.decodeString(.serverId)
+        dir = c.decodeString(.dir)
+        composeFile = c.decodeString(.composeFile)
+        images = c.decodeArray(.images)
+        checkedAt = c.decodeString(.checkedAt)
+    }
+}
+
+struct ComposeUpdateProgressEvent: Codable, Equatable, Hashable, Sendable {
+    var sessionId: String
+    var dir: String
+    var mode: String
+    var stage: String
+    var percent: Int
+    var message: String
+    var done: Bool
+    var error: String
+    var warning: String
+
+    init(
+        sessionId: String = "",
+        dir: String = "",
+        mode: String = "direct",
+        stage: String = "",
+        percent: Int = 0,
+        message: String = "",
+        done: Bool = false,
+        error: String = "",
+        warning: String = ""
+    ) {
+        self.sessionId = sessionId
+        self.dir = dir
+        self.mode = mode
+        self.stage = stage
+        self.percent = percent
+        self.message = message
+        self.done = done
+        self.error = error
+        self.warning = warning
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId, dir, mode, stage, percent, message, done, error, warning
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = c.decodeString(.sessionId)
+        dir = c.decodeString(.dir)
+        mode = c.decodeString(.mode, default: "direct")
+        stage = c.decodeString(.stage)
+        percent = c.decodeInt(.percent)
+        message = c.decodeString(.message)
+        done = c.decodeBool(.done)
+        error = c.decodeString(.error)
+        warning = c.decodeString(.warning)
+    }
+}

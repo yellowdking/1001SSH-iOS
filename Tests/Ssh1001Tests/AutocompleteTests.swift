@@ -1,15 +1,16 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Ssh1001
 
-final class V222AutocompleteTests: XCTestCase {
+final class AutocompleteTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v222-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-ac-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -18,7 +19,7 @@ final class V222AutocompleteTests: XCTestCase {
         let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
-            deviceName: "XCTest-v222-\(tag)",
+            deviceName: "XCTest-ac-\(tag)",
             appVersion: "2.8.2",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
@@ -452,5 +453,75 @@ final class V222AutocompleteTests: XCTestCase {
         // Quoted path prefix highlight: `cd "My Doc` matching `My Documents/` highlights 6 chars ("My Doc")
         let quotedDir = CompletionItem(command: "My Documents/", source: "dir", insertText: "cd \"My Documents/\"")
         XCTAssertEqual(AutocompletePopupView.matchedPrefixCharacterCount(inputLine: "cd \"My Doc", item: quotedDir), 6)
+    }
+
+    @MainActor
+    func testEightChipAutocompleteAndTwoCharCategoryBadges() async throws {
+        let app = try await makeCoordinator(tag: "ac8", keyByte: "f1")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.2")
+        XCTAssertEqual(SettingsStore.buildNumber, 20802)
+        XCTAssertEqual(app.settings.appVersion, "2.8.2")
+
+        let tenItems = (1...10).map { idx in
+            CompletionItem(
+                command: "docker-cmd-\(idx)",
+                description: "命令",
+                category: "命令",
+                source: "builtin",
+                insertText: "docker-cmd-\(idx) ",
+                score: 900 - idx
+            )
+        }
+        let popup = AutocompletePopupView(
+            suggestions: tenItems,
+            inputLine: "docker-cmd",
+            onSelect: { _ in },
+            onDismiss: {}
+        )
+        XCTAssertEqual(popup.topItems.count, 8)
+        XCTAssertEqual(popup.topItems.first?.command, "docker-cmd-1")
+        XCTAssertEqual(popup.topItems.last?.command, "docker-cmd-8")
+
+        // Verify all 13 compact 2-char category badges
+        let cases: [(CompletionItem, String)] = [
+            (CompletionItem(command: "etc/", category: "目录", source: "dir", insertText: "cd etc/"), "目录"),
+            (CompletionItem(command: "app.yml", category: "文件", source: "file", insertText: "cat app.yml"), "文件"),
+            (CompletionItem(command: "web-1", description: "运行中", category: "容器", source: "subcmd", insertText: "docker logs web-1"), "容器"),
+            (CompletionItem(command: "nginx:alpine", description: "本地镜像", category: "镜像", source: "subcmd", insertText: "docker run nginx:alpine "), "镜像"),
+            (CompletionItem(command: "nginx", description: "系统服务", category: "服务", source: "subcmd", insertText: "systemctl status nginx"), "服务"),
+            (CompletionItem(command: "api", description: "编排服务", category: "Compose", source: "subcmd", insertText: "docker compose logs api"), "编排"),
+            (CompletionItem(command: "main", description: "Git分支", category: "分支", source: "subcmd", insertText: "git checkout main"), "分支"),
+            (CompletionItem(command: "443", description: "HTTPS端口", category: "端口", source: "subcmd", insertText: "ufw allow 443"), "端口"),
+            (CompletionItem(command: "gd,gx", description: "广东", category: "地区", source: "subcmd", insertText: "setip fw add 443 gd,gx"), "区域"),
+            (CompletionItem(command: "--tail", description: "末尾行数", category: "参数", source: "flag", insertText: "docker logs --tail "), "参数"),
+            (CompletionItem(command: "docker", description: "容器引擎", category: "命令", source: "builtin", insertText: "docker "), "命令"),
+            (CompletionItem(command: "dcleanup", description: "清理", category: "快捷", source: "shortcut", insertText: "dcleanup"), "快捷"),
+            (CompletionItem(command: "docker ps -a", description: "", category: "历史", source: "history_local", insertText: "docker ps -a"), "历史")
+        ]
+        for (item, expectedLabel) in cases {
+            let badge = AutocompletePopupView.badgeInfo(for: item)
+            XCTAssertEqual(badge.label, expectedLabel, "Unexpected badge label for \(item.command)")
+            XCTAssertEqual(badge.label.count, 2, "Category badge must be compact 2-char Chinese label")
+        }
+
+        // Verify live/stub suggestCommands populates up to 8 completions on TerminalStore
+        let ctrl = TerminalSessionController(
+            sessionId: "s-ac8",
+            initialCols: 80,
+            initialRows: 24,
+            keywordHighlightEnabled: { false }
+        )
+        app.terminal.sessions = [
+            SessionInfo(sessionId: "s-ac8", serverId: "", host: "10.0.0.1", status: "connected")
+        ]
+        app.terminal.terminalControllers["s-ac8"] = ctrl
+        app.terminal.activeSessionId = "s-ac8"
+        ctrl.sendText("d")
+        app.terminal.fetchCompletions(input: "d", sessionId: "s-ac8", immediate: true)
+        for _ in 0..<25 where app.terminal.completions.isEmpty {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertFalse(app.terminal.completions.isEmpty)
+        XCTAssertLessThanOrEqual(app.terminal.completions.count, 8)
     }
 }

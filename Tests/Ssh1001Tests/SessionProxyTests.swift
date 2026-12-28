@@ -3,12 +3,12 @@ import SwiftUI
 import XCTest
 @testable import Ssh1001
 
-final class V250ProxyAndSetipTests: XCTestCase {
+final class SessionProxyTests: XCTestCase {
 
     @MainActor
     private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-v250-\(tag)-\(UUID().uuidString)", isDirectory: true)
+        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-proxy-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
         let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
         try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
@@ -17,7 +17,7 @@ final class V250ProxyAndSetipTests: XCTestCase {
         let state = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path,
             tempDir: tempDir.path,
-            deviceName: "XCTest-v250-\(tag)",
+            deviceName: "XCTest-proxy-\(tag)",
             appVersion: "2.8.2",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
@@ -27,11 +27,49 @@ final class V250ProxyAndSetipTests: XCTestCase {
     }
 
     @MainActor
-    func testVersion250AndBuild20500Consistency() {
-        let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.2")
-        XCTAssertEqual(SettingsStore.buildNumber, 20802)
-        XCTAssertEqual(app.settings.appVersion, "2.8.2")
+    func testAppSettingsProxyPersistenceLegacyCompatibilityAndTestAppProxy() async throws {
+        let app = try await makeCoordinator(tag: "proxy", keyByte: "f3")
+
+        // 1. Legacy AppSettings JSON without appProxy* fields decodes with clean defaults
+        let legacyJSON = #"{"autocompleteEnabled":true,"terminalFontSize":15}"#
+        let legacyDecoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(legacyDecoded.terminalFontSize, 15)
+        XCTAssertFalse(legacyDecoded.appProxyEnabled)
+        XCTAssertEqual(legacyDecoded.appProxyType, "http")
+        XCTAssertEqual(legacyDecoded.appProxyHost, "")
+        XCTAssertEqual(legacyDecoded.appProxyPort, 0)
+        XCTAssertEqual(legacyDecoded.appProxyUsername, "")
+        XCTAssertEqual(legacyDecoded.appProxyPassword, "")
+
+        // 2. Unconfigured testAppProxy returns ok == false with concise message
+        let unconfRes = await app.settings.testAppProxy(AppProxyTestPayload())
+        XCTAssertFalse(unconfRes.ok)
+        XCTAssertFalse(unconfRes.message.isEmpty)
+
+        // 3. Persist SOCKS5 App Proxy configuration via SettingsStore -> saveSettings / getSettings
+        var cfg = app.settings.settings
+        cfg.appProxyEnabled = true
+        cfg.appProxyType = "socks5"
+        cfg.appProxyHost = "127.0.0.1"
+        cfg.appProxyPort = 10808
+        cfg.appProxyUsername = "ops_user"
+        cfg.appProxyPassword = "ops_secret_password"
+        await app.settings.updateSettings(cfg)
+
+        XCTAssertTrue(app.settings.settings.appProxyEnabled)
+        XCTAssertEqual(app.settings.settings.appProxyType, "socks5")
+        XCTAssertEqual(app.settings.settings.appProxyHost, "127.0.0.1")
+        XCTAssertEqual(app.settings.settings.appProxyPort, 10808)
+        XCTAssertEqual(app.settings.settings.appProxyUsername, "ops_user")
+        XCTAssertEqual(app.settings.settings.appProxyPassword, "ops_secret_password")
+
+        await app.settings.refresh()
+        XCTAssertTrue(app.settings.settings.appProxyEnabled)
+        XCTAssertEqual(app.settings.settings.appProxyType, "socks5")
+        XCTAssertEqual(app.settings.settings.appProxyHost, "127.0.0.1")
+        XCTAssertEqual(app.settings.settings.appProxyPort, 10808)
+        XCTAssertEqual(app.settings.settings.appProxyUsername, "ops_user")
+        XCTAssertEqual(app.settings.settings.appProxyPassword, "ops_secret_password")
     }
 
     func testRemoteProxyAndProxyDownloadCodableRoundTripAndDefaults() throws {
@@ -102,105 +140,22 @@ final class V250ProxyAndSetipTests: XCTestCase {
         XCTAssertEqual(decodedProg, prog)
     }
 
-    func testSetipV250BackwardCompatibleCodableExtensions() throws {
-        // 1. Legacy v2.3.0 JSON without scriptVersion / needsScriptUpgrade fields decodes cleanly with nil optionals
-        let legacyCfgJSON = #"{"serverId":"srv-1","mode":"local","rules":[{"ports":"443","regions":"china","enabled":true}]}"#
-        let legacyCfg = try JSONDecoder().decode(SetipServerConfig.self, from: Data(legacyCfgJSON.utf8))
-        XCTAssertEqual(legacyCfg.serverId, "srv-1")
-        XCTAssertNil(legacyCfg.lastPushedScriptVersion)
-
-        let legacyCacheJSON = #"{"ready":true,"updatedAt":"2026-12-08T00:00:00Z","fileCount":38,"comboCount":1,"totalBytes":4096,"combos":[]}"#
-        let legacyCache = try JSONDecoder().decode(SetipListCacheStatus.self, from: Data(legacyCacheJSON.utf8))
-        XCTAssertTrue(legacyCache.ready)
-        XCTAssertNil(legacyCache.scriptVersion)
-        XCTAssertNil(legacyCache.scriptSha256)
-        XCTAssertEqual(legacyCache.provinces.count, 31)
-
-        let legacyInspectJSON = #"{"serverId":"srv-1","installed":true,"version":"2.0.4","mode":"local","needsListPush":false}"#
-        let legacyInspect = try JSONDecoder().decode(SetipInspectResult.self, from: Data(legacyInspectJSON.utf8))
-        XCTAssertEqual(legacyInspect.version, "2.0.4")
-        XCTAssertFalse(legacyInspect.legacyDetected)
-        XCTAssertNil(legacyInspect.localScriptVersion)
-        XCTAssertNil(legacyInspect.needsScriptUpgrade)
-
-        let v3LegacyInspectJSON = #"{"serverId":"srv-1","installed":false,"legacyDetected":true,"hasResiduals":true,"version":""}"#
-        let v3LegacyInspect = try JSONDecoder().decode(SetipInspectResult.self, from: Data(v3LegacyInspectJSON.utf8))
-        XCTAssertTrue(v3LegacyInspect.legacyDetected)
-        XCTAssertTrue(v3LegacyInspect.hasResiduals)
-
-        let legacyPromptJSON = #"{"sessionId":"s-1","serverId":"srv-1","serverName":"HK","needsListRefresh":true}"#
-        let legacyPrompt = try JSONDecoder().decode(SetipSyncPromptEvent.self, from: Data(legacyPromptJSON.utf8))
-        XCTAssertTrue(legacyPrompt.needsListRefresh)
-        XCTAssertNil(legacyPrompt.serverScriptVersion)
-        XCTAssertNil(legacyPrompt.localScriptVersion)
-        XCTAssertNil(legacyPrompt.needsScriptUpgrade)
-
-        // 2. Full v2.5.0 JSON with scriptVersion / needsScriptUpgrade fields decodes and encodes accurately
-        let v250CfgJSON = """
-        {
-          "serverId": "srv-v250",
-          "mode": "local",
-          "rules": [{"ports": "80,443", "regions": "gd,gx", "enabled": true}],
-          "lastPushedListAt": "2026-12-08T02:00:00Z",
-          "lastPushedScriptVersion": "2.1.0"
-        }
-        """
-        let v250Cfg = try JSONDecoder().decode(SetipServerConfig.self, from: Data(v250CfgJSON.utf8))
-        XCTAssertEqual(v250Cfg.lastPushedScriptVersion, "2.1.0")
-        let encodedCfg = try JSONEncoder().encode(v250Cfg)
-        let roundTripCfg = try JSONDecoder().decode(SetipServerConfig.self, from: encodedCfg)
-        XCTAssertEqual(roundTripCfg.lastPushedScriptVersion, "2.1.0")
-
-        let v250CacheJSON = """
-        {
-          "ready": true,
-          "updatedAt": "2026-12-08T02:00:00Z",
-          "scriptVersion": "2.1.0",
-          "scriptSha256": "abc123def456",
-          "fileCount": 38,
-          "comboCount": 0,
-          "totalBytes": 102400,
-          "combos": []
-        }
-        """
-        let v250Cache = try JSONDecoder().decode(SetipListCacheStatus.self, from: Data(v250CacheJSON.utf8))
-        XCTAssertEqual(v250Cache.scriptVersion, "2.1.0")
-        XCTAssertEqual(v250Cache.scriptSha256, "abc123def456")
-
-        let v250InspectJSON = """
-        {
-          "serverId": "srv-v250",
-          "installed": true,
-          "version": "2.0.4",
-          "localScriptVersion": "2.1.0",
-          "needsScriptUpgrade": true,
-          "mode": "local",
-          "needsListPush": true
-        }
-        """
-        let v250Inspect = try JSONDecoder().decode(SetipInspectResult.self, from: Data(v250InspectJSON.utf8))
-        XCTAssertEqual(v250Inspect.version, "2.0.4")
-        XCTAssertEqual(v250Inspect.localScriptVersion, "2.1.0")
-        XCTAssertEqual(v250Inspect.needsScriptUpgrade, true)
-        XCTAssertTrue(v250Inspect.needsListPush)
-    }
-
     @MainActor
     func testCoreEventEnvelopeProxyEventsAndSetipScriptUpgradeRouting() throws {
         let app = AppCoordinator()
         app.lock.lockState = VaultLockState(locked: false, hasPassword: false)
         app.terminal.sessions = [
-            SessionInfo(sessionId: "s-v250", serverId: "srv-1", serverName: "SG", host: "203.0.113.10", status: "connected")
+            SessionInfo(sessionId: "s-proxy", serverId: "srv-1", serverName: "SG", host: "203.0.113.10", status: "connected")
         ]
-        app.terminal.activeSessionId = "s-v250"
+        app.terminal.activeSessionId = "s-proxy"
 
         // 1. "proxy:session-status" event updates terminal.remoteProxyBySession[sid]
         let proxyStatusJSON = """
         {
           "type": "proxy:session-status",
-          "sessionId": "s-v250",
+          "sessionId": "s-proxy",
           "remoteProxy": {
-            "sessionId": "s-v250",
+            "sessionId": "s-proxy",
             "enabled": true,
             "listenPort": 39123,
             "httpProxyUrl": "http://127.0.0.1:39123",
@@ -215,7 +170,7 @@ final class V250ProxyAndSetipTests: XCTestCase {
         let proxyEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(proxyStatusJSON.utf8))
         app.handleCoreEvent(proxyEnv)
 
-        let trackedProxy = try XCTUnwrap(app.terminal.remoteProxyBySession["s-v250"])
+        let trackedProxy = try XCTUnwrap(app.terminal.remoteProxyBySession["s-proxy"])
         XCTAssertTrue(trackedProxy.enabled)
         XCTAssertEqual(trackedProxy.listenPort, 39123)
         XCTAssertTrue(trackedProxy.viaAppProxy)
@@ -225,10 +180,10 @@ final class V250ProxyAndSetipTests: XCTestCase {
         let dlRunJSON = """
         {
           "type": "proxy:download-progress",
-          "sessionId": "s-v250",
+          "sessionId": "s-proxy",
           "path": "/tmp/install.sh",
           "proxyDownload": {
-            "sessionId": "s-v250",
+            "sessionId": "s-proxy",
             "url": "https://example.com/install.sh",
             "destPath": "/tmp/install.sh",
             "bytesRead": 2048,
@@ -241,16 +196,16 @@ final class V250ProxyAndSetipTests: XCTestCase {
         """
         let dlRunEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(dlRunJSON.utf8))
         app.handleCoreEvent(dlRunEnv)
-        XCTAssertEqual(app.terminal.proxyDownloadProgressBySession["s-v250"]?.percent, 50)
-        XCTAssertEqual(app.ops.proxyDownloadProgressBySession["s-v250"]?.percent, 50)
+        XCTAssertEqual(app.terminal.proxyDownloadProgressBySession["s-proxy"]?.percent, 50)
+        XCTAssertEqual(app.ops.proxyDownloadProgressBySession["s-proxy"]?.percent, 50)
 
         let dlDoneJSON = """
         {
           "type": "proxy:download-progress",
-          "sessionId": "s-v250",
+          "sessionId": "s-proxy",
           "path": "/tmp/install.sh",
           "proxyDownload": {
-            "sessionId": "s-v250",
+            "sessionId": "s-proxy",
             "url": "https://example.com/install.sh",
             "destPath": "/tmp/install.sh",
             "bytesRead": 4096,
@@ -263,16 +218,16 @@ final class V250ProxyAndSetipTests: XCTestCase {
         """
         let dlDoneEnv = try JSONDecoder().decode(CoreEventEnvelope.self, from: Data(dlDoneJSON.utf8))
         app.handleCoreEvent(dlDoneEnv)
-        XCTAssertNil(app.terminal.proxyDownloadProgressBySession["s-v250"])
-        XCTAssertNil(app.ops.proxyDownloadProgressBySession["s-v250"])
+        XCTAssertNil(app.terminal.proxyDownloadProgressBySession["s-proxy"])
+        XCTAssertNil(app.ops.proxyDownloadProgressBySession["s-proxy"])
 
         // 3. "setip:sync-prompt" with needsScriptUpgrade == true activates prompt banner with concise copy
         let setipUpgradeJSON = """
         {
           "type": "setip:sync-prompt",
-          "sessionId": "s-v250",
+          "sessionId": "s-proxy",
           "setipPrompt": {
-            "sessionId": "s-v250",
+            "sessionId": "s-proxy",
             "serverId": "srv-1",
             "serverName": "SG",
             "serverScriptVersion": "2.0.4",
@@ -294,7 +249,7 @@ final class V250ProxyAndSetipTests: XCTestCase {
         XCTAssertEqual(bar.statusText, "区域限制可更新 v2.1.0")
 
         let listOnlyPrompt = SetipSyncPromptEvent(
-            sessionId: "s-v250",
+            sessionId: "s-proxy",
             serverId: "srv-1",
             serverName: "SG",
             needsScriptUpgrade: false,
@@ -304,7 +259,7 @@ final class V250ProxyAndSetipTests: XCTestCase {
         XCTAssertEqual(listBar.statusText, "区域列表可更新")
 
         // 4. Vault lock cleanup clears remoteProxyBySession and proxyDownloadProgressBySession
-        app.ops.proxyDownloadProgressBySession["s-v250"] = ProxyDownloadProgressEvent(sessionId: "s-v250", percent: 20, done: false)
+        app.ops.proxyDownloadProgressBySession["s-proxy"] = ProxyDownloadProgressEvent(sessionId: "s-proxy", percent: 20, done: false)
         app.lock.applyLockedUICleanup()
         XCTAssertTrue(app.terminal.remoteProxyBySession.isEmpty)
         XCTAssertTrue(app.terminal.proxyDownloadProgressBySession.isEmpty)
@@ -367,9 +322,9 @@ final class V250ProxyAndSetipTests: XCTestCase {
             XCTAssertFalse(error.localizedDescription.isEmpty)
         }
 
-        // 4. Persist SetipServerConfig with v2.5.0 lastPushedScriptVersion field via Go Core / Stub RPC
+        // 4. Persist SetipServerConfig with lastPushedScriptVersion field via Go Core / Stub RPC
         let srvSaved = await app.hosts.saveServer(
-            ServerSaveRequest(name: "V250Node", host: "127.0.0.1", port: 22, username: "root", authType: .password, password: "pw")
+            ServerSaveRequest(name: "ProxyNode", host: "127.0.0.1", port: 22, username: "root", authType: .password, password: "pw")
         )
         XCTAssertTrue(srvSaved)
         let hostId = try XCTUnwrap(app.hosts.servers.first?.id)
