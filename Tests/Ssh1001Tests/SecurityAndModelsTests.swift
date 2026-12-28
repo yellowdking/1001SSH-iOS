@@ -323,25 +323,6 @@ final class SecurityAndModelsTests: XCTestCase {
     // MARK: - Slice stores
 
     @MainActor
-    private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
-        let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-store-\(tag)-\(UUID().uuidString)", isDirectory: true)
-        let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
-        let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
-        try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await Ssh1001CoreBridge.shared.initialize(
-            dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-\(tag)", appVersion: "2.8.2",
-            deviceKeyHex: String(repeating: keyByte, count: 32)
-        )
-        let app = AppCoordinator()
-        app.lock.lockState = state
-        return app
-    }
-
-    @MainActor
     func testLockStorePasswordLockUnlockCycle() async throws {
         let app = try await makeCoordinator(tag: "lock", keyByte: "a1")
         XCTAssertFalse(app.lock.isLocked)
@@ -489,27 +470,6 @@ final class SecurityAndModelsTests: XCTestCase {
         XCTAssertTrue(app.ops.snapshotsBySession.isEmpty)
         XCTAssertTrue(app.batch.results.isEmpty)
         XCTAssertTrue(app.snapshots.snapshots.isEmpty)
-    }
-
-    @MainActor
-    private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
-        let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-sec-\(tag)-\(UUID().uuidString)", isDirectory: true)
-        let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
-        let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
-        try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await Ssh1001CoreBridge.shared.initialize(
-            dataDir: dataDir.path,
-            tempDir: tempDir.path,
-            deviceName: "XCTest-sec-\(tag)",
-            appVersion: "2.8.2",
-            deviceKeyHex: String(repeating: keyByte, count: 32)
-        )
-        let app = AppCoordinator()
-        app.lock.lockState = state
-        return app
     }
 
     func testLegacyAndExtendedModelDecodingAndDTOContract() throws {

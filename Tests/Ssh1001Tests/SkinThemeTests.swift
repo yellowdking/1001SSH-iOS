@@ -8,7 +8,7 @@ import XCTest
 final class SkinThemeTests: XCTestCase {
 
     @MainActor
-    private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
+    private func makeSkinCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
         let fm = FileManager.default
         let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-skin-\(tag)-\(UUID().uuidString)", isDirectory: true)
         let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
@@ -145,7 +145,7 @@ final class SkinThemeTests: XCTestCase {
 
     @MainActor
     func testAppSettingsJadeIcePersistenceAndLegacyFallback() async throws {
-        let app = try await makeCoordinator(tag: "theme", keyByte: "e4")
+        let app = try await makeSkinCoordinator(tag: "theme", keyByte: "e4")
 
         let legacyJSON = #"{"autocompleteEnabled":true,"terminalFontSize":16}"#
         let legacyDecoded = try JSONDecoder().decode(AppSettings.self, from: Data(legacyJSON.utf8))

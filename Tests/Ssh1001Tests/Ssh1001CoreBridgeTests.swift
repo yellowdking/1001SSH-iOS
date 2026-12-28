@@ -381,27 +381,6 @@ final class Ssh1001CoreBridgeTests: XCTestCase {
     }
 
     @MainActor
-    private func makeCoordinator(tag: String, keyByte: String) async throws -> AppCoordinator {
-        let fm = FileManager.default
-        let rootDir = fm.temporaryDirectory.appendingPathComponent("ssh1001-bridge-\(tag)-\(UUID().uuidString)", isDirectory: true)
-        let dataDir = rootDir.appendingPathComponent("data", isDirectory: true)
-        let tempDir = rootDir.appendingPathComponent("tmp", isDirectory: true)
-        try fm.createDirectory(at: dataDir, withIntermediateDirectories: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        addTeardownBlock { try? fm.removeItem(at: rootDir) }
-        let state = try await Ssh1001CoreBridge.shared.initialize(
-            dataDir: dataDir.path,
-            tempDir: tempDir.path,
-            deviceName: "XCTest-bridge-\(tag)",
-            appVersion: "2.8.2",
-            deviceKeyHex: String(repeating: keyByte, count: 32)
-        )
-        let app = AppCoordinator()
-        app.lock.lockState = state
-        return app
-    }
-
-    @MainActor
     func testTerminalStatusClobberRaceGuardPreservesConnectedAndOsc7Cwd() {
         let rpcInfo = SessionInfo(
             sessionId: "sess-race-1",
