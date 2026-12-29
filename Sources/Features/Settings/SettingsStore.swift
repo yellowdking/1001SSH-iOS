@@ -47,8 +47,8 @@ final class SettingsStore: ObservableObject {
     private let kTouchSensitivity = "ssh1001.touchSensitivity"
     private let kTouchInertia = "ssh1001.touchInertiaEnabled"
     private var suppressSettingsCallback = false
-    static let fallbackVersion = "2.9.1"
-    static let buildNumber = 20901
+    static let fallbackVersion = "2.9.2"
+    static let buildNumber = 20902
     static let webdavRemoteExistsPrefix = "ERR_WEBDAV_REMOTE_EXISTS:"
 
     init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, defaults: UserDefaults = .standard) {

@@ -460,19 +460,19 @@ private struct ServerCardRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                .fill(AgPalette.colorFromHex(server.color))
-                .frame(width: 4, height: 44)
+        let accent = AgPalette.colorFromHex(server.color)
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(accent)
+                .frame(width: 3.5, height: 44)
+
+            OsIconView(osId: server.detectedOs, size: 38, fallbackColor: accent)
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    OsIconView(osId: server.detectedOs)
-                    Text(server.name.isEmpty ? server.host : server.name)
-                        .font(.system(size: 15.5, weight: .semibold))
-                        .foregroundColor(AgPalette.textPrimary)
-                        .lineLimit(1)
-                }
+                Text(server.name.isEmpty ? server.host : server.name)
+                    .font(.system(size: 15.5, weight: .semibold))
+                    .foregroundColor(AgPalette.textPrimary)
+                    .lineLimit(1)
 
                 Text(verbatim: "\(server.username)@\(server.host):\(server.port)")
                     .font(AgFont.mono(12.5))
