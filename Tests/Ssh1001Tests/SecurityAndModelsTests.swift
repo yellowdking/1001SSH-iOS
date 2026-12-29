@@ -20,7 +20,7 @@ final class SecurityAndModelsTests: XCTestCase {
         let deviceKeyHex = String(repeating: "a5", count: 32)
         let initState = try await Ssh1001CoreBridge.shared.initialize(
             dataDir: dataDir.path, tempDir: tempDir.path,
-            deviceName: "XCTest-iPhone", appVersion: "2.9.2", deviceKeyHex: deviceKeyHex
+            deviceName: "XCTest-iPhone", appVersion: "2.9.3", deviceKeyHex: deviceKeyHex
         )
         XCTAssertFalse(initState.locked)
         XCTAssertFalse(initState.hasPassword)

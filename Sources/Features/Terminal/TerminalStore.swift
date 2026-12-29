@@ -668,11 +668,6 @@ final class TerminalStore: ObservableObject {
         broadcastBox.dispatch(fromSessionId: sessionId, data: data, core: core)
     }
 
-    func sendTerminalString(sessionId: String, text: String) {
-        if let ctrl = terminalControllers[sessionId] { ctrl.sendText(text) }
-        else if let data = text.data(using: .utf8) { sendTerminalBytes(sessionId: sessionId, data: data) }
-    }
-
     func fillTerminalInput(sessionId: String, text: String) {
         guard let ctrl = terminalControllers[sessionId] else { return }
         ctrl.selection = nil

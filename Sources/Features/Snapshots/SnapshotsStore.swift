@@ -54,8 +54,11 @@ final class SnapshotsStore: ObservableObject {
         defer { isBusy = false }
         do {
             let _: VaultSnapshotInfo = try await core.call("restoreVaultSnapshot", ["id": id])
-            await onSnapshotRestored?()
-            await refresh()
+            if let onSnapshotRestored {
+                await onSnapshotRestored()
+            } else {
+                await refresh()
+            }
             toast.show("已恢复快照")
             return true
         } catch {
