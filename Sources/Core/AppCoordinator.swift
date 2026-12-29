@@ -277,6 +277,8 @@ final class AppCoordinator: ObservableObject {
         switch env.type {
         case "session:status":
             if let session = env.session { terminal.handleSessionStatus(session) }
+        case "host:os":
+            if let hostOs = env.hostOs { hosts.applyHostOS(serverId: hostOs.serverId, osId: hostOs.osId) }
         case "session:cwd":
             let resolvedPath = (env.cwd?.isEmpty == false ? env.cwd : env.path) ?? ""
             if let sid = env.sessionId, !sid.isEmpty, !resolvedPath.isEmpty {

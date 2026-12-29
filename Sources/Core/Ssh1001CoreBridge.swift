@@ -31,6 +31,11 @@ struct CoreRPCEnvelope<T: Decodable>: Decodable {
     let errorCode: String?
 }
 
+struct HostOSEvent: Codable, Equatable, Sendable {
+    let serverId: String
+    let osId: String
+}
+
 struct CoreEventEnvelope: Decodable, Sendable {
     let type: String
     let sessionId: String?
@@ -51,6 +56,7 @@ struct CoreEventEnvelope: Decodable, Sendable {
     let remoteProxy: RemoteProxyStatus?
     let proxyDownload: ProxyDownloadProgressEvent?
     let webdav: WebDAVSyncView?
+    let hostOs: HostOSEvent?
 }
 
 final class Ssh1001CoreBridge: @unchecked Sendable {

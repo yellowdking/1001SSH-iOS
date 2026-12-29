@@ -34,6 +34,15 @@ final class HostsStore: ObservableObject {
         isProbingLatency = false
     }
 
+    func applyHostOS(serverId: String, osId: String) {
+        let sid = serverId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let os = osId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !sid.isEmpty, !os.isEmpty else { return }
+        if let idx = servers.firstIndex(where: { $0.id == sid }), servers[idx].detectedOs != os {
+            servers[idx].detectedOs = os
+        }
+    }
+
     func saveServer(_ req: ServerSaveRequest) async -> Bool {
         let prev = servers.first(where: { $0.id == req.id })
         do {

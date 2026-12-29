@@ -466,10 +466,13 @@ private struct ServerCardRow: View {
                 .frame(width: 4, height: 44)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(server.name.isEmpty ? server.host : server.name)
-                    .font(.system(size: 15.5, weight: .semibold))
-                    .foregroundColor(AgPalette.textPrimary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    OsIconView(osId: server.detectedOs)
+                    Text(server.name.isEmpty ? server.host : server.name)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundColor(AgPalette.textPrimary)
+                        .lineLimit(1)
+                }
 
                 Text(verbatim: "\(server.username)@\(server.host):\(server.port)")
                     .font(AgFont.mono(12.5))

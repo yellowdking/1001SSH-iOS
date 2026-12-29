@@ -16,7 +16,7 @@ extension XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-\(tag)",
-            appVersion: "2.8.3",
+            appVersion: "2.9.0",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator()

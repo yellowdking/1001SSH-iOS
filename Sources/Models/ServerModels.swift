@@ -192,6 +192,7 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
     var createdAt: String
     var updatedAt: String
     var lastConnectedAt: String?
+    var detectedOs: String = ""
 
     var displayGroup: String {
         let trimmed = group.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -220,7 +221,8 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
         notes: String = "",
         createdAt: String = "",
         updatedAt: String = "",
-        lastConnectedAt: String? = nil
+        lastConnectedAt: String? = nil,
+        detectedOs: String = ""
     ) {
         self.id = id
         self.name = name
@@ -244,12 +246,13 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.lastConnectedAt = lastConnectedAt
+        self.detectedOs = detectedOs
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, group, color, host, port, username, authType, hasPassword, sshKeyId
         case proxy, jumpHost, timeoutSeconds, keepAliveSeconds, defaultRemotePath
-        case startupCommand, tmuxAutoAttach, tmuxSessionName, notes, createdAt, updatedAt, lastConnectedAt
+        case startupCommand, tmuxAutoAttach, tmuxSessionName, notes, createdAt, updatedAt, lastConnectedAt, detectedOs
     }
 
     init(from decoder: Decoder) throws {
@@ -276,6 +279,7 @@ struct ServerView: Codable, Identifiable, Equatable, Hashable, Sendable {
         createdAt = c.decodeString(.createdAt)
         updatedAt = c.decodeString(.updatedAt)
         lastConnectedAt = try? c.decodeIfPresent(String.self, forKey: .lastConnectedAt)
+        detectedOs = c.decodeString(.detectedOs)
     }
 
     func toSaveRequest(keepPasswords: Bool = true) -> ServerSaveRequest {
