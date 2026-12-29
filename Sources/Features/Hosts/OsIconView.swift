@@ -16,13 +16,8 @@ struct OsIconView: View {
         case "fedora": return "Fedora"
         case "arch": return "Arch Linux"
         case "openwrt": return "OpenWrt"
-        case "opensuse": return "openSUSE"
-        case "kali": return "Kali Linux"
-        case "raspbian": return "Raspberry Pi OS"
-        case "synology": return "Synology"
         case "macos": return "macOS"
         case "freebsd": return "FreeBSD"
-        case "openbsd": return "OpenBSD"
         case "windows": return "Windows"
         case "linux": return "Linux"
         default: return ""
@@ -91,23 +86,13 @@ struct OsIconView: View {
                 a2.addArc(center: CGPoint(x: 8 * u, y: 11.8 * u), radius: 4 * u, startAngle: .degrees(-140), endAngle: .degrees(-40), clockwise: false)
                 ctx.stroke(a2, with: .color(color), style: stroke)
                 ctx.fill(Path(ellipseIn: CGRect(x: 6.7 * u, y: 10.5 * u, width: 2.6 * u, height: 2.6 * u)), with: .color(color))
-            case "synology":
-                ctx.stroke(Path(roundedRect: CGRect(x: 2.5 * u, y: 3 * u, width: 11 * u, height: 10 * u), cornerRadius: 2 * u), with: .color(color), style: stroke)
-                var d = Path()
-                d.move(to: CGPoint(x: 6 * u, y: 3 * u))
-                d.addLine(to: CGPoint(x: 6 * u, y: 13 * u))
-                d.move(to: CGPoint(x: 8.8 * u, y: 6.5 * u))
-                d.addLine(to: CGPoint(x: 11.2 * u, y: 6.5 * u))
-                d.move(to: CGPoint(x: 8.8 * u, y: 9.5 * u))
-                d.addLine(to: CGPoint(x: 11.2 * u, y: 9.5 * u))
-                ctx.stroke(d, with: .color(color), style: stroke)
             case "macos":
                 ctx.stroke(Path(ellipseIn: CGRect(x: 3.7 * u, y: 4.9 * u, width: 8.6 * u, height: 8.6 * u)), with: .color(color), style: stroke)
                 var stem = Path()
                 stem.move(to: CGPoint(x: 8 * u, y: 4.5 * u))
                 stem.addLine(to: CGPoint(x: 10 * u, y: 2.2 * u))
                 ctx.stroke(stem, with: .color(color), style: stroke)
-            case "freebsd", "openbsd":
+            case "freebsd":
                 ctx.stroke(Path(ellipseIn: CGRect(x: 3.7 * u, y: 4.5 * u, width: 8.6 * u, height: 8.6 * u)), with: .color(color), style: stroke)
                 var horns = Path()
                 horns.move(to: CGPoint(x: 4.5 * u, y: 5.8 * u))
@@ -124,7 +109,7 @@ struct OsIconView: View {
                 ] {
                     ctx.stroke(Path(roundedRect: rect, cornerRadius: 0.6 * u), with: .color(color), style: stroke)
                 }
-            case "opensuse", "kali", "raspbian", "linux":
+            case "linux":
                 ctx.stroke(Path(ellipseIn: CGRect(x: 4.2 * u, y: 2.4 * u, width: 7.6 * u, height: 10.8 * u)), with: .color(color), style: stroke)
                 ctx.fill(Path(ellipseIn: CGRect(x: 5.9 * u, y: 5.2 * u, width: 1.6 * u, height: 1.6 * u)), with: .color(color))
                 ctx.fill(Path(ellipseIn: CGRect(x: 8.5 * u, y: 5.2 * u, width: 1.6 * u, height: 1.6 * u)), with: .color(color))

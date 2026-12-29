@@ -26,7 +26,7 @@ final class SkinThemeTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-skin-\(tag)",
-            appVersion: "2.9.0",
+            appVersion: "2.9.1",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator(defaults: defaults)
@@ -55,8 +55,8 @@ final class SkinThemeTests: XCTestCase {
     func testUnifiedJadeIceSkinMetadata() {
         defer { AgPalette.applySkin(.jadeIce) }
 
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.9.0")
-        XCTAssertEqual(SettingsStore.buildNumber, 20900)
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.9.1")
+        XCTAssertEqual(SettingsStore.buildNumber, 20901)
 
         XCTAssertEqual(AgSkin.allCases, [.jadeIce])
         XCTAssertEqual(AgSkin.allCases.map(\.rawValue), ["jade_ice"])

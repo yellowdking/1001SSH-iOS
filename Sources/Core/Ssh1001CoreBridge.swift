@@ -225,19 +225,15 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
 
     func writeInput(sessionId: String, data: Data) {
         guard !sessionId.isEmpty, !data.isEmpty else { return }
-        writeQueue.async { [weak self] in
+        writeQueue.async {
             #if canImport(Ssh1001Core)
-            var rc: Int32 = 0
             Self.withCStringPointer(sessionId) { sidPtr in
                 let byteLen = Int32(clamping: data.count)
                 data.withUnsafeBytes { rawBuf in
                     guard let base = rawBuf.baseAddress else { return }
                     let charPtr = UnsafeMutablePointer(mutating: base.assumingMemoryBound(to: CChar.self))
-                    rc = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
+                    _ = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
                 }
-            }
-            if rc != 0 {
-                self?.onWriteFailure?("终端写入失败")
             }
             #endif
         }
