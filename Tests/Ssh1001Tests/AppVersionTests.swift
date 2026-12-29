@@ -7,21 +7,21 @@ final class AppVersionTests: XCTestCase {
     @MainActor
     func testVersionAndBuildNumberConsistency() {
         let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.2")
-        XCTAssertEqual(SettingsStore.buildNumber, 20802)
-        XCTAssertEqual(app.settings.appVersion, "2.8.2")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.3")
+        XCTAssertEqual(SettingsStore.buildNumber, 20803)
+        XCTAssertEqual(app.settings.appVersion, "2.8.3")
         let bundleBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         if let bundleBuild, !bundleBuild.isEmpty {
-            XCTAssertEqual(bundleBuild, "20802")
+            XCTAssertEqual(bundleBuild, "20803")
         }
     }
 
     @MainActor
     func testAppCoordinatorVersionConsistency() {
         let app = AppCoordinator()
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.2")
-        XCTAssertEqual(SettingsStore.buildNumber, 20802)
-        XCTAssertEqual(app.settings.appVersion, "2.8.2")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.3")
+        XCTAssertEqual(SettingsStore.buildNumber, 20803)
+        XCTAssertEqual(app.settings.appVersion, "2.8.3")
     }
 
     func testAppBundleIncludesCompiledAppIconMetadata() throws {

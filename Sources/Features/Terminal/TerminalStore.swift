@@ -111,7 +111,26 @@ final class TerminalStore: ObservableObject {
     private var lastDockerPullWarningBySession: [String: String] = [:]
     private var terminalCompletedNoWarnSessions: Set<String> = []
     var closedSessionIds: Set<String> = []
+    private var closedSessionOrder: [String] = []
+    var reconnectingSessionIds: Set<String> = []
     private(set) var lastKnownTerminalGrid: (cols: Int, rows: Int)?
+
+    func recordClosedSessionId(_ id: String) {
+        guard !id.isEmpty else { return }
+        if closedSessionIds.insert(id).inserted {
+            closedSessionOrder.append(id)
+            while closedSessionOrder.count > 256 {
+                let oldest = closedSessionOrder.removeFirst()
+                closedSessionIds.remove(oldest)
+            }
+        }
+    }
+
+    func removeClosedSessionId(_ id: String) {
+        if closedSessionIds.remove(id) != nil {
+            closedSessionOrder.removeAll { $0 == id }
+        }
+    }
 
     init(
         core: Ssh1001CoreBridge = .shared,
@@ -209,6 +228,8 @@ final class TerminalStore: ObservableObject {
         lastDockerPullWarningBySession.removeAll()
         terminalCompletedNoWarnSessions.removeAll()
         closedSessionIds.removeAll()
+        closedSessionOrder.removeAll()
+        reconnectingSessionIds.removeAll()
     }
 
     // MARK: - Core events
@@ -660,19 +681,10 @@ final class TerminalStore: ObservableObject {
         }
     }
 
-    func handleRemoteCwdChange(sessionId: String, path: String) {
-        handleOsc7CwdDetected(sessionId: sessionId, path: path)
-    }
-
     // MARK: - Input
 
     func sendTerminalBytes(sessionId: String, data: Data) {
         broadcastBox.dispatch(fromSessionId: sessionId, data: data, core: core)
-    }
-
-    func sendTerminalData(sessionId: String, data: Data) {
-        if let ctrl = terminalControllers[sessionId] { ctrl.sendRawBytes(data) }
-        else { sendTerminalBytes(sessionId: sessionId, data: data) }
     }
 
     func sendTerminalString(sessionId: String, text: String) {
@@ -861,13 +873,13 @@ final class TerminalStore: ObservableObject {
         do {
             let info: SessionInfo = try await core.call("connectServer", ConnectPayload(serverId: server.id, cols: max(10, effectiveCols), rows: max(5, effectiveRows)))
             guard !lock.isLocked, sessions.contains(where: { $0.sessionId == placeholderId }) else {
-                closedSessionIds.insert(info.sessionId)
+                recordClosedSessionId(info.sessionId)
                 sessions.removeAll { $0.sessionId == placeholderId || $0.sessionId == info.sessionId }
                 let _: Bool? = try? await core.call("disconnectSession", ["sessionId": info.sessionId])
                 return
             }
             sessions.removeAll { $0.sessionId == placeholderId }
-            closedSessionIds.remove(info.sessionId)
+            removeClosedSessionId(info.sessionId)
             let controller = makeTerminalController(
                 sessionId: info.sessionId,
                 cols: effectiveCols,
@@ -905,7 +917,7 @@ final class TerminalStore: ObservableObject {
     }
 
     func disconnect(sessionId: String) async {
-        closedSessionIds.insert(sessionId)
+        recordClosedSessionId(sessionId)
         resizeTasks.removeValue(forKey: sessionId)?.cancel()
         controllerRegistry.remove(for: sessionId)
         terminalControllers.removeValue(forKey: sessionId)

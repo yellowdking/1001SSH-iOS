@@ -437,9 +437,9 @@ final class AutocompleteTests: XCTestCase {
     @MainActor
     func testEightChipAutocompleteAndTwoCharCategoryBadges() async throws {
         let app = try await makeCoordinator(tag: "ac8", keyByte: "f1")
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.2")
-        XCTAssertEqual(SettingsStore.buildNumber, 20802)
-        XCTAssertEqual(app.settings.appVersion, "2.8.2")
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.8.3")
+        XCTAssertEqual(SettingsStore.buildNumber, 20803)
+        XCTAssertEqual(app.settings.appVersion, "2.8.3")
 
         let tenItems = (1...10).map { idx in
             CompletionItem(

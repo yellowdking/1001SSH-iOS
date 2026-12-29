@@ -72,6 +72,7 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
     private var eventLoopActive = false
     private var _onTerminalData: (@Sendable (String, Data) -> Void)?
     private var _onEvent: (@Sendable (CoreEventEnvelope) -> Void)?
+    private var _onWriteFailure: (@Sendable (String) -> Void)?
 
     var onTerminalData: (@Sendable (String, Data) -> Void)? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _onTerminalData }
@@ -81,6 +82,11 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
     var onEvent: (@Sendable (CoreEventEnvelope) -> Void)? {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _onEvent }
         set { stateLock.lock(); _onEvent = newValue; stateLock.unlock() }
+    }
+
+    var onWriteFailure: (@Sendable (String) -> Void)? {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _onWriteFailure }
+        set { stateLock.lock(); _onWriteFailure = newValue; stateLock.unlock() }
     }
 
     #if !canImport(Ssh1001Core)
@@ -213,33 +219,45 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
 
     func writeInput(sessionId: String, data: Data) {
         guard !sessionId.isEmpty, !data.isEmpty else { return }
-        writeQueue.async {
+        writeQueue.async { [weak self] in
             #if canImport(Ssh1001Core)
+            var rc: Int32 = 0
             Self.withCStringPointer(sessionId) { sidPtr in
                 let byteLen = Int32(clamping: data.count)
                 data.withUnsafeBytes { rawBuf in
                     guard let base = rawBuf.baseAddress else { return }
                     let charPtr = UnsafeMutablePointer(mutating: base.assumingMemoryBound(to: CChar.self))
-                    _ = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
+                    rc = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
                 }
+            }
+            if rc != 0 {
+                self?.onWriteFailure?("终端写入失败")
             }
             #endif
         }
     }
 
     func writeBroadcastInput(sessionIds: [String], data: Data) {
-        guard !sessionIds.isEmpty, !data.isEmpty else { return }
-        writeQueue.async {
+        let targets = sessionIds.filter { !$0.isEmpty }
+        guard !targets.isEmpty, !data.isEmpty else { return }
+        writeQueue.async { [weak self] in
             #if canImport(Ssh1001Core)
             let byteLen = Int32(clamping: data.count)
+            var failed = 0
             data.withUnsafeBytes { rawBuf in
                 guard let base = rawBuf.baseAddress else { return }
                 let charPtr = UnsafeMutablePointer(mutating: base.assumingMemoryBound(to: CChar.self))
-                for sid in sessionIds where !sid.isEmpty {
+                for sid in targets {
                     Self.withCStringPointer(sid) { sidPtr in
-                        _ = Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen)
+                        if Ssh1001CoreWriteInput(sidPtr, charPtr, byteLen) != 0 {
+                            failed += 1
+                        }
                     }
                 }
+            }
+            if failed > 0 {
+                let msg = failed == targets.count ? "广播写入失败" : "部分终端写入失败 (\(failed)/\(targets.count))"
+                self?.onWriteFailure?(msg)
             }
             #endif
         }

@@ -57,10 +57,6 @@ final class LockStore: ObservableObject {
         return now.timeIntervalSince(since) >= Double(autoLockMinutes * 60)
     }
 
-    func refreshLockState() async {
-        if let st: VaultLockState = try? await core.callEmpty("getVaultLockState") { lockState = st }
-    }
-
     func unlockWithPassword(_ password: String) async -> Bool {
         do {
             let ok: Bool = try await core.call("unlockVault", ["password": password])
@@ -77,9 +73,14 @@ final class LockStore: ObservableObject {
 
     func lockNow() async {
         guard lockState.hasPassword else { return }
-        let _: Bool? = try? await core.callEmpty("stopWatchSyncInbox")
-        let _: Bool? = try? await core.callEmpty("lockVault")
         applyLockedUICleanup()
+        let _: Bool? = try? await core.callEmpty("stopWatchSyncInbox")
+        do {
+            let _: Bool = try await core.callEmpty("lockVault")
+        } catch {
+            lockState.locked = true
+            toast.show("核心锁定失败，请重试", isError: true)
+        }
     }
 
     func applyLockedUICleanup() {

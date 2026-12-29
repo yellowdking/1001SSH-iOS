@@ -20,6 +20,7 @@ struct SftpSheetView: View {
     @State private var isLoading = true
     @State private var isBusyAction = false
     @State private var errorMessage: String?
+    @State private var reloadGen: UInt64 = 0
 
     @State private var showUploadPicker = false
     @State private var exportURL: URL?
@@ -106,6 +107,9 @@ struct SftpSheetView: View {
             .task {
                 let start = initialPath.isEmpty ? (session.homeDir.isEmpty ? "/" : session.homeDir) : initialPath
                 await loadDirectory(start)
+            }
+            .onDisappear {
+                reloadGen &+= 1
             }
             .onChange(of: terminal.liveFollowedCwdVersion) { _ in
                 guard settingsStore.settings.sftpFollowTerminal else { return }
@@ -358,17 +362,23 @@ struct SftpSheetView: View {
     }
 
     private func loadDirectory(_ path: String) async {
+        reloadGen &+= 1
+        let gen = reloadGen
+        let sid = session.sessionId
         isLoading = true
         errorMessage = nil
         do {
-            let res = try await sftp.sftpList(sessionId: session.sessionId, path: path)
+            let res = try await sftp.sftpList(sessionId: sid, path: path)
+            guard gen == reloadGen, sid == session.sessionId else { return }
             currentPath = res.path.isEmpty ? "/" : res.path
             parentPath = res.parent.isEmpty ? "/" : res.parent
             allEntries = res.entries
+            isLoading = false
         } catch {
+            guard gen == reloadGen, sid == session.sessionId else { return }
             errorMessage = error.localizedDescription
+            isLoading = false
         }
-        isLoading = false
     }
 
     private func handleEntryTap(_ entry: SFTPFileEntry) {

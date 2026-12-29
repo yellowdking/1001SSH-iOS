@@ -47,8 +47,8 @@ final class SettingsStore: ObservableObject {
     private let kTouchSensitivity = "ssh1001.touchSensitivity"
     private let kTouchInertia = "ssh1001.touchInertiaEnabled"
     private var suppressSettingsCallback = false
-    static let fallbackVersion = "2.8.2"
-    static let buildNumber = 20802
+    static let fallbackVersion = "2.8.3"
+    static let buildNumber = 20803
     static let webdavRemoteExistsPrefix = "ERR_WEBDAV_REMOTE_EXISTS:"
 
     init(core: Ssh1001CoreBridge = .shared, lock: LockStore, toast: ToastCenter, defaults: UserDefaults = .standard) {
@@ -72,13 +72,6 @@ final class SettingsStore: ObservableObject {
             activeSkin = resolved
         }
         AgPalette.applySkin(resolved)
-    }
-
-    func selectSkin(_ skin: AgSkin) {
-        var next = settings
-        next.theme = skin.rawValue
-        syncActiveSkin(from: skin.rawValue)
-        Task { await updateSettings(next) }
     }
 
     func refresh() async {

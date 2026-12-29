@@ -189,7 +189,10 @@ final class AppCoordinator: ObservableObject {
         if fm.fileExists(atPath: vaultFile.path) {
             let backup = vaultFile.deletingLastPathComponent()
                 .appendingPathComponent("vault.gsv.bak.\(Int(Date().timeIntervalSince1970))")
-            try? fm.moveItem(at: vaultFile, to: backup)
+            try fm.moveItem(at: vaultFile, to: backup)
+            guard fm.fileExists(atPath: backup.path) else {
+                throw Ssh1001CoreError.bridgeFailure("旧保险库备份校验失败")
+            }
         }
         keychain.resetDeviceKey()
         let deviceKeyHex = try keychain.loadOrCreateDeviceKeyHex()
@@ -219,10 +222,22 @@ final class AppCoordinator: ObservableObject {
         return (dataDir, tempDir)
     }
 
+    private var lastWriteErrorToastAt: Date = .distantPast
+
     private func wireCoreCallbacks() {
         let registry = terminal.controllerRegistry
         core.onTerminalData = { sessionId, bytes in registry.feedOrBuffer(sessionId: sessionId, data: bytes) }
         core.onEvent = { [weak self] envelope in Task { @MainActor [weak self] in self?.handleCoreEvent(envelope) } }
+        core.onWriteFailure = { [weak self] message in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let now = Date()
+                if now.timeIntervalSince(self.lastWriteErrorToastAt) >= 2.5 {
+                    self.lastWriteErrorToastAt = now
+                    self.toast.show(message, isError: true)
+                }
+            }
+        }
         bgGuard.onNetworkHandoff = { [weak self] in Task { @MainActor [weak self] in await self?.handleNetworkHandoff() } }
     }
 

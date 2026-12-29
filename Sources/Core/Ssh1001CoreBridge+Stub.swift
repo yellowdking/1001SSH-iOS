@@ -25,7 +25,7 @@ final class Ssh1001CoreStubState {
     var setipConfigs: [String: SetipServerConfig] = [:]
     var setipCacheReady: Bool = false
     var setipCacheUpdatedAt: String = ""
-    var setipScriptVersion: String = "3.2.4"
+    var setipScriptVersion: String = "3.3.1"
     var remoteProxies: [String: RemoteProxyStatus] = [:]
     var webdavView: WebDAVSyncView = WebDAVSyncView()
 
@@ -49,7 +49,7 @@ final class Ssh1001CoreStubState {
         setipConfigs.removeAll()
         setipCacheReady = false
         setipCacheUpdatedAt = ""
-        setipScriptVersion = "3.2.4"
+        setipScriptVersion = "3.3.1"
         remoteProxies.removeAll()
         webdavView = WebDAVSyncView()
     }
