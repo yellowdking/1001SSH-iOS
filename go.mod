@@ -2,7 +2,7 @@ module github.com/yellowdking/1001SSH-iOS
 
 go 1.26.0
 
-require github.com/yellowdking/1001SSH/core v0.0.0-20261229045934-cb7f421ee856
+require github.com/yellowdking/1001SSH/core v0.0.0-20261229073704-6faf9224020e
 
 require (
 	github.com/BurntSushi/toml v1.6.0 // indirect
