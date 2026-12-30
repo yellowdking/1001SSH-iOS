@@ -16,9 +16,10 @@ final class IPadAdaptationTests: XCTestCase {
         let dockedEndFrame = CGRect(x: 0, y: 468, width: 1024, height: 300)
         XCTAssertEqual(AgKeyboard.dockedOverlapHeight(localKeyboardFrame: dockedEndFrame, containerBounds: screenBounds), 300)
 
-        // 2. TerminalKeyResponderView uses light keyboardAppearance, Option/Alt, F1-F12, and iPad Cmd HUD commands
+        // 2. TerminalKeyResponderView matches active theme keyboardAppearance, Option/Alt, F1-F12, and iPad Cmd HUD commands
         let responder = TerminalKeyResponderView(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
-        XCTAssertEqual(responder.keyboardAppearance, .light)
+        let expectedAppearance: UIKeyboardAppearance = AgPalette.currentSkin.isLight ? .light : .dark
+        XCTAssertEqual(responder.keyboardAppearance, expectedAppearance)
 
         var sentSequences: [String] = []
         var zoomedDeltas: [Int] = []
