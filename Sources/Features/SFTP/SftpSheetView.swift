@@ -67,6 +67,10 @@ struct SftpSheetView: View {
             VStack(spacing: 0) {
                 breadcrumbAndToolbar
 
+                if let clip = sftp.clipboard {
+                    clipboardBar(clip)
+                }
+
                 ForEach(activeSessionTransfers) { transfer in
                     transferBanner(transfer)
                 }
@@ -342,6 +346,14 @@ struct SftpSheetView: View {
                         entry: entry,
                         onPrimaryTap: { handleEntryTap(entry) },
                         onEdit: { openTextEditor(entry) },
+                        onCopy: {
+                            sftp.copyEntry(session: session, entry: entry)
+                            toast.show("已复制 \(entry.name)")
+                        },
+                        onCut: {
+                            sftp.cutEntry(session: session, entry: entry)
+                            toast.show("已剪切 \(entry.name)")
+                        },
                         onDownload: { exportEntry(entry) },
                         onPeerTransfer: { peerTransferEntry = entry },
                         onRename: { renamingEntry = entry },
@@ -358,6 +370,49 @@ struct SftpSheetView: View {
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
             .refreshable { await loadDirectory(currentPath) }
+        }
+    }
+
+    private func clipboardBar(_ clip: SftpClipboardItem) -> some View {
+        let isCut = clip.mode == .cut
+        return HStack(spacing: 8) {
+            Text("\(isCut ? "已剪切" : "已复制") \(clip.name)")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundColor(isCut ? AgPalette.amber : AgPalette.cyan)
+                .lineLimit(1)
+            Spacer()
+            Button("粘贴") {
+                pasteFromClipboard(clip)
+            }
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundColor(AgPalette.indigoLight)
+            .disabled(isBusyAction)
+            Button("清除") {
+                sftp.clearClipboard()
+            }
+            .font(.system(size: 12))
+            .foregroundColor(AgPalette.textMuted)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
+        .background(AgPalette.card)
+    }
+
+    private func pasteFromClipboard(_ clip: SftpClipboardItem) {
+        runAsyncAction {
+            let res = try await sftp.pasteClipboard(
+                dstSessionId: session.sessionId,
+                dstServerId: session.serverId,
+                dstDir: currentPath
+            )
+            if !res.sourceDeleteWarn.isEmpty {
+                toast.show(res.sourceDeleteWarn, isError: true)
+            } else {
+                let suffix = SftpStore.transferModeSuffix(res.transferMode)
+                let verb = clip.mode == .cut ? "已移动" : "已粘贴"
+                toast.show("\(verb)\(suffix)")
+            }
+            await loadDirectory(currentPath)
         }
     }
 

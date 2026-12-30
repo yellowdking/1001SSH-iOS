@@ -267,23 +267,40 @@ struct ServerLatencyResult: Codable, Identifiable, Equatable, Hashable, Sendable
 
 struct SFTPPeerTransferRequest: Codable, Equatable, Hashable, Sendable {
     var srcSessionId: String
+    var srcServerId: String
     var srcPaths: [String]
     var dstSessionId: String
     var dstServerId: String
     var dstDir: String
+    var deleteSource: Bool
 
-    init(srcSessionId: String = "", srcPaths: [String] = [], dstSessionId: String = "", dstServerId: String = "", dstDir: String = "/tmp") {
-        self.srcSessionId = srcSessionId; self.srcPaths = srcPaths
-        self.dstSessionId = dstSessionId; self.dstServerId = dstServerId; self.dstDir = dstDir
+    init(
+        srcSessionId: String = "",
+        srcServerId: String = "",
+        srcPaths: [String] = [],
+        dstSessionId: String = "",
+        dstServerId: String = "",
+        dstDir: String = "/tmp",
+        deleteSource: Bool = false
+    ) {
+        self.srcSessionId = srcSessionId; self.srcServerId = srcServerId; self.srcPaths = srcPaths
+        self.dstSessionId = dstSessionId; self.dstServerId = dstServerId
+        self.dstDir = dstDir; self.deleteSource = deleteSource
     }
 
-    enum CodingKeys: String, CodingKey { case srcSessionId, srcPaths, dstSessionId, dstServerId, dstDir }
+    enum CodingKeys: String, CodingKey {
+        case srcSessionId, srcServerId, srcPaths, dstSessionId, dstServerId, dstDir, deleteSource
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        srcSessionId = c.decodeString(.srcSessionId); srcPaths = c.decodeArray(.srcPaths)
-        dstSessionId = c.decodeString(.dstSessionId); dstServerId = c.decodeString(.dstServerId)
+        srcSessionId = c.decodeString(.srcSessionId)
+        srcServerId = c.decodeString(.srcServerId)
+        srcPaths = c.decodeArray(.srcPaths)
+        dstSessionId = c.decodeString(.dstSessionId)
+        dstServerId = c.decodeString(.dstServerId)
         dstDir = c.decodeString(.dstDir, default: "/tmp")
+        deleteSource = c.decodeBool(.deleteSource)
     }
 }
 
@@ -291,18 +308,34 @@ struct SFTPPeerTransferResult: Codable, Equatable, Hashable, Sendable {
     var filesTransferred: Int
     var bytesTransferred: Int64
     var dstDir: String
+    var moved: Bool
+    var sourceDeleteWarn: String
+    var transferMode: String
 
-    init(filesTransferred: Int = 0, bytesTransferred: Int64 = 0, dstDir: String = "") {
+    init(
+        filesTransferred: Int = 0,
+        bytesTransferred: Int64 = 0,
+        dstDir: String = "",
+        moved: Bool = false,
+        sourceDeleteWarn: String = "",
+        transferMode: String = ""
+    ) {
         self.filesTransferred = filesTransferred; self.bytesTransferred = bytesTransferred; self.dstDir = dstDir
+        self.moved = moved; self.sourceDeleteWarn = sourceDeleteWarn; self.transferMode = transferMode
     }
 
-    enum CodingKeys: String, CodingKey { case filesTransferred, bytesTransferred, dstDir }
+    enum CodingKeys: String, CodingKey {
+        case filesTransferred, bytesTransferred, dstDir, moved, sourceDeleteWarn, transferMode
+    }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         filesTransferred = c.decodeInt(.filesTransferred)
         bytesTransferred = c.decodeInt64(.bytesTransferred)
         dstDir = c.decodeString(.dstDir)
+        moved = c.decodeBool(.moved)
+        sourceDeleteWarn = c.decodeString(.sourceDeleteWarn)
+        transferMode = c.decodeString(.transferMode)
     }
 }
 

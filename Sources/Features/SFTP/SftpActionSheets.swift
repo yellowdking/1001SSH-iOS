@@ -40,6 +40,8 @@ struct SftpEntryRowView: View {
     let entry: SFTPFileEntry
     let onPrimaryTap: () -> Void
     let onEdit: () -> Void
+    let onCopy: () -> Void
+    let onCut: () -> Void
     let onDownload: () -> Void
     let onPeerTransfer: () -> Void
     let onRename: () -> Void
@@ -120,6 +122,8 @@ struct SftpEntryRowView: View {
         if !entry.isDir {
             Button(action: onEdit) { Label("编辑文本", systemImage: "pencil.and.outline") }
         }
+        Button(action: onCopy) { Label("复制", systemImage: "doc.on.doc") }
+        Button(action: onCut) { Label("剪切", systemImage: "scissors") }
         Button(action: onDownload) { Label("导出", systemImage: "square.and.arrow.down") }
         Button(action: onPeerTransfer) { Label("跨机传输", systemImage: "arrow.left.arrow.right") }
         Button(action: onRename) { Label("重命名", systemImage: "character.cursor.ibeam") }

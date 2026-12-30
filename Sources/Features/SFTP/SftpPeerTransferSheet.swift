@@ -156,13 +156,14 @@ struct SftpPeerTransferSheet: View {
             do {
                 let res = try await sftp.transferToServer(
                     srcSessionId: srcSession.sessionId,
+                    srcServerId: srcSession.serverId,
                     srcPaths: [entry.path],
                     dstSessionId: liveDstSid,
                     dstServerId: srvId,
                     dstDir: cleanDir
                 )
                 isTransferring = false
-                toast.show("已传输 \(res.filesTransferred) 项")
+                toast.show("已传输 \(res.filesTransferred) 项\(SftpStore.transferModeSuffix(res.transferMode))")
                 dismiss()
             } catch {
                 isTransferring = false

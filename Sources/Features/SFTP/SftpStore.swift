@@ -9,12 +9,28 @@ private struct SFTPUploadPayload: Codable, Sendable { let sessionId: String; let
 private struct SFTPDownloadPayload: Codable, Sendable { let sessionId: String; let remotePath: String; let localDestPath: String }
 private struct SFTPCompressPayload: Codable, Sendable { let sessionId: String; let remoteDir: String; let names: [String]; let format: String }
 
+enum SftpClipboardMode: String, Equatable, Sendable {
+    case copy
+    case cut
+}
+
+struct SftpClipboardItem: Equatable, Sendable {
+    let mode: SftpClipboardMode
+    let srcSessionId: String
+    let srcServerId: String
+    let srcServerName: String
+    let path: String
+    let name: String
+    let isDir: Bool
+}
+
 @MainActor
 final class SftpStore: ObservableObject {
     @Published var activeTransfers: [String: TransferProgress] = [:]
     @Published var peerDoneVersion: UInt64 = 0
     @Published var lastPeerDoneSessionId: String = ""
     @Published var lastPeerDoneDir: String = ""
+    @Published var clipboard: SftpClipboardItem? = nil
 
     nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
@@ -85,6 +101,96 @@ final class SftpStore: ObservableObject {
         activeTransfers.removeAll()
         lastPeerDoneSessionId = ""
         lastPeerDoneDir = ""
+        clipboard = nil
+    }
+
+    static func transferModeSuffix(_ mode: String) -> String {
+        switch mode {
+        case "direct_push": return "（直连）"
+        case "direct_pull": return "（反向直连）"
+        case "relay": return "（中转）"
+        default: return ""
+        }
+    }
+
+    static func checkPasteSelfConflict(
+        clip: SftpClipboardItem,
+        dstSessionId: String,
+        dstServerId: String,
+        dstDir: String
+    ) -> String? {
+        let sameEndpoint =
+            (!clip.srcServerId.isEmpty && !dstServerId.isEmpty && clip.srcServerId == dstServerId) ||
+            (!clip.srcSessionId.isEmpty && clip.srcSessionId == dstSessionId)
+        guard sameEndpoint else { return nil }
+        let cleanSrc = clip.path.hasSuffix("/") && clip.path.count > 1 ? String(clip.path.dropLast()) : clip.path
+        let trimmedDst = dstDir.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDstDir = trimmedDst.hasSuffix("/") && trimmedDst.count > 1 ? String(trimmedDst.dropLast()) : (trimmedDst.isEmpty ? "/" : trimmedDst)
+        let base = (cleanSrc as NSString).lastPathComponent
+        let dstPath = cleanDstDir == "/" ? "/\(base)" : "\(cleanDstDir)/\(base)"
+        if dstPath == cleanSrc || (clip.isDir && (cleanDstDir == cleanSrc || cleanDstDir.hasPrefix("\(cleanSrc)/"))) {
+            return "源路径与目标路径相同"
+        }
+        return nil
+    }
+
+    func copyEntry(session: SessionInfo, entry: SFTPFileEntry) {
+        clipboard = SftpClipboardItem(
+            mode: .copy,
+            srcSessionId: session.sessionId,
+            srcServerId: session.serverId,
+            srcServerName: session.serverName.isEmpty ? session.host : session.serverName,
+            path: entry.path,
+            name: entry.name,
+            isDir: entry.isDir
+        )
+    }
+
+    func cutEntry(session: SessionInfo, entry: SFTPFileEntry) {
+        clipboard = SftpClipboardItem(
+            mode: .cut,
+            srcSessionId: session.sessionId,
+            srcServerId: session.serverId,
+            srcServerName: session.serverName.isEmpty ? session.host : session.serverName,
+            path: entry.path,
+            name: entry.name,
+            isDir: entry.isDir
+        )
+    }
+
+    func clearClipboard() {
+        clipboard = nil
+    }
+
+    func pasteClipboard(
+        dstSessionId: String,
+        dstServerId: String,
+        dstDir: String
+    ) async throws -> SFTPPeerTransferResult {
+        guard let clip = clipboard else {
+            throw NSError(domain: "SftpStore", code: 1, userInfo: [NSLocalizedDescriptionKey: "剪贴板为空"])
+        }
+        if let conflict = Self.checkPasteSelfConflict(
+            clip: clip,
+            dstSessionId: dstSessionId,
+            dstServerId: dstServerId,
+            dstDir: dstDir
+        ) {
+            throw NSError(domain: "SftpStore", code: 2, userInfo: [NSLocalizedDescriptionKey: conflict])
+        }
+        let res = try await transferToServer(
+            srcSessionId: clip.srcSessionId,
+            srcServerId: clip.srcServerId,
+            srcPaths: [clip.path],
+            dstSessionId: dstSessionId,
+            dstServerId: dstServerId,
+            dstDir: dstDir,
+            deleteSource: clip.mode == .cut
+        )
+        if clip.mode == .cut && res.moved && clipboard == clip {
+            clipboard = nil
+        }
+        return res
     }
 
     // MARK: - SFTP
@@ -221,19 +327,23 @@ final class SftpStore: ObservableObject {
 
     func transferToServer(
         srcSessionId: String,
+        srcServerId: String = "",
         srcPaths: [String],
         dstSessionId: String = "",
         dstServerId: String = "",
-        dstDir: String
+        dstDir: String,
+        deleteSource: Bool = false
     ) async throws -> SFTPPeerTransferResult {
         try await core.call(
             "sftpTransferToServer",
             SFTPPeerTransferRequest(
                 srcSessionId: srcSessionId,
+                srcServerId: srcServerId,
                 srcPaths: srcPaths,
                 dstSessionId: dstSessionId,
                 dstServerId: dstServerId,
-                dstDir: dstDir
+                dstDir: dstDir,
+                deleteSource: deleteSource
             )
         )
     }

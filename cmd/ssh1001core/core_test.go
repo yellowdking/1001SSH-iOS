@@ -148,17 +148,29 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 		t.Fatal("setipDeleteCombo returned false")
 	}
 
-	// Unified single theme ("jade_ice") normalization
+	// Dual theme ("obsidian" default + "daylight") normalization
 	initSettings := call[models.AppSettings](t, "getSettings", `{}`)
-	if initSettings.Theme != models.ThemeJadeIce {
-		t.Fatalf("expected default theme %q, got %q", models.ThemeJadeIce, initSettings.Theme)
+	if initSettings.Theme != models.ThemeObsidian {
+		t.Fatalf("expected default theme %q, got %q", models.ThemeObsidian, initSettings.Theme)
 	}
-	for _, th := range []string{models.ThemeJadeIce, "dark", "minimal_light", "apple_glass", "celadon_jade", "unknown_skin"} {
-		initSettings.Theme = th
+	for _, tc := range []struct {
+		raw  string
+		want string
+	}{
+		{models.ThemeObsidian, models.ThemeObsidian},
+		{"dark", models.ThemeObsidian},
+		{"jade_ice", models.ThemeObsidian},
+		{"apple_glass", models.ThemeObsidian},
+		{"minimal_light", models.ThemeObsidian},
+		{"unknown_skin", models.ThemeObsidian},
+		{models.ThemeDaylight, models.ThemeDaylight},
+		{"light", models.ThemeDaylight},
+	} {
+		initSettings.Theme = tc.raw
 		b, _ := json.Marshal(initSettings)
 		savedCfg := call[models.AppSettings](t, "saveSettings", string(b))
-		if savedCfg.Theme != models.ThemeJadeIce {
-			t.Fatalf("expected normalized theme %q for %q, got %q", models.ThemeJadeIce, th, savedCfg.Theme)
+		if savedCfg.Theme != tc.want {
+			t.Fatalf("expected normalized theme %q for %q, got %q", tc.want, tc.raw, savedCfg.Theme)
 		}
 	}
 
