@@ -6,10 +6,11 @@ extension Notification.Name {
 }
 
 enum AgSkin: String, CaseIterable, Codable, Sendable {
-    case jadeIce = "jade_ice"
+    case obsidian = "obsidian"
+    case daylight = "daylight"
 
-    var label: String { "如玉似冰" }
-    var isLight: Bool { true }
+    var label: String { self == .obsidian ? "暗夜" : "浅色" }
+    var isLight: Bool { self == .daylight }
 
     var swatchColors: (bg: Color, primary: Color, accent: Color) {
         let p = AgPalette.tokens(for: self)
@@ -17,11 +18,17 @@ enum AgSkin: String, CaseIterable, Codable, Sendable {
     }
 
     static func from(_ raw: String?) -> AgSkin {
-        .jadeIce
+        switch raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "daylight", "light":
+            return .daylight
+        default:
+            return .obsidian
+        }
     }
 
     init(from decoder: Decoder) throws {
-        self = .jadeIce
+        let raw = try? decoder.singleValueContainer().decode(String.self)
+        self = Self.from(raw)
     }
 }
 
@@ -59,7 +66,7 @@ struct AgSkinTokens: Sendable {
 
 enum AgPalette {
     private static let skinLock = NSLock()
-    private static var _currentSkin: AgSkin = .jadeIce
+    private static var _currentSkin: AgSkin = .obsidian
 
     static var currentSkin: AgSkin {
         skinLock.lock()
@@ -110,44 +117,77 @@ enum AgPalette {
         )
     }
 
-    // Unified "如玉似冰" frosted light grayscale-jade palette matching Desktop & Android 1001SSH
-    private static let jadeIceTokens = AgSkinTokens(
-        bg: rgbColor(0xC6D0D2),
-        surface: rgbColor(0xBAC5C8),
-        card: rgbColor(0xD2DBDD),
-        cardElevated: rgbColor(0xDBE3E5),
-        border: rgbColor(0xA0B0B4),
-        borderStrong: rgbColor(0x86999E),
-        cyan: rgbColor(0x1E5C8A),
-        indigo: rgbColor(0x1A6E72),
-        green: rgbColor(0x166E54),
-        amber: rgbColor(0x9E5610),
-        red: rgbColor(0xB82334),
-        violet: rgbColor(0x4B5E94),
-        indigoLight: rgbColor(0x267E86),
-        textPrimary: rgbColor(0x132024),
-        textSecondary: rgbColor(0x3E5258),
-        textMuted: rgbColor(0x5B7076),
-        uiBg: uiRGB(0xC6D0D2),
-        uiSurface: uiRGB(0xBAC5C8),
-        uiCard: uiRGB(0xD2DBDD),
-        uiCardElevated: uiRGB(0xDBE3E5),
-        uiCyan: uiRGB(0x1E5C8A),
-        uiIndigo: uiRGB(0x1A6E72),
-        uiIndigoLight: uiRGB(0x267E86),
-        uiAmber: uiRGB(0x9E5610),
-        uiTextPrimary: uiRGB(0x132024),
-        uiTextSecondary: uiRGB(0x3E5258),
-        uiTextMuted: uiRGB(0x5B7076),
-        uiBarShadow: uiRGB(0x86999E, alpha: 0.45)
+    private static let obsidianTokens = AgSkinTokens(
+        bg: rgbColor(0x0D1117),
+        surface: rgbColor(0x10151E),
+        card: rgbColor(0x151B27),
+        cardElevated: rgbColor(0x1B2332),
+        border: rgbColor(0x20293A),
+        borderStrong: rgbColor(0x303D56),
+        cyan: rgbColor(0x38BDF8),
+        indigo: rgbColor(0x5B7CFA),
+        green: rgbColor(0x34D399),
+        amber: rgbColor(0xFBBF24),
+        red: rgbColor(0xFB7185),
+        violet: rgbColor(0xA78BFA),
+        indigoLight: rgbColor(0x7C96FC),
+        textPrimary: rgbColor(0xE8EEF8),
+        textSecondary: rgbColor(0x8D9AB0),
+        textMuted: rgbColor(0x5E6C84),
+        uiBg: uiRGB(0x0D1117),
+        uiSurface: uiRGB(0x10151E),
+        uiCard: uiRGB(0x151B27),
+        uiCardElevated: uiRGB(0x1B2332),
+        uiCyan: uiRGB(0x38BDF8),
+        uiIndigo: uiRGB(0x5B7CFA),
+        uiIndigoLight: uiRGB(0x7C96FC),
+        uiAmber: uiRGB(0xFBBF24),
+        uiTextPrimary: uiRGB(0xE8EEF8),
+        uiTextSecondary: uiRGB(0x8D9AB0),
+        uiTextMuted: uiRGB(0x5E6C84),
+        uiBarShadow: uiRGB(0x20293A, alpha: 0.7)
     )
 
-    static func tokens(for skin: AgSkin = .jadeIce) -> AgSkinTokens {
-        jadeIceTokens
+    private static let daylightTokens = AgSkinTokens(
+        bg: rgbColor(0xF8FAFC),
+        surface: rgbColor(0xF3F5F9),
+        card: rgbColor(0xFFFFFF),
+        cardElevated: rgbColor(0xF1F5F9),
+        border: rgbColor(0xDAE2ED),
+        borderStrong: rgbColor(0xC0CCDC),
+        cyan: rgbColor(0x0284C7),
+        indigo: rgbColor(0x3B63F6),
+        green: rgbColor(0x059669),
+        amber: rgbColor(0xD97706),
+        red: rgbColor(0xE11D48),
+        violet: rgbColor(0x7C3AED),
+        indigoLight: rgbColor(0x5B7CFA),
+        textPrimary: rgbColor(0x0F172A),
+        textSecondary: rgbColor(0x475569),
+        textMuted: rgbColor(0x76859A),
+        uiBg: uiRGB(0xF8FAFC),
+        uiSurface: uiRGB(0xF3F5F9),
+        uiCard: uiRGB(0xFFFFFF),
+        uiCardElevated: uiRGB(0xF1F5F9),
+        uiCyan: uiRGB(0x0284C7),
+        uiIndigo: uiRGB(0x3B63F6),
+        uiIndigoLight: uiRGB(0x5B7CFA),
+        uiAmber: uiRGB(0xD97706),
+        uiTextPrimary: uiRGB(0x0F172A),
+        uiTextSecondary: uiRGB(0x475569),
+        uiTextMuted: uiRGB(0x76859A),
+        uiBarShadow: uiRGB(0xC0CCDC, alpha: 0.55)
+    )
+
+    static func tokens(for skin: AgSkin = currentSkin) -> AgSkinTokens {
+        switch skin {
+        case .obsidian: return obsidianTokens
+        case .daylight: return daylightTokens
+        }
     }
 
     private static var activeTokens: AgSkinTokens {
-        jadeIceTokens
+        tokens(for: currentSkin)
     }
 
     static var bg: Color { activeTokens.bg }
@@ -180,14 +220,14 @@ enum AgPalette {
     static var uiTextMuted: UIColor { activeTokens.uiTextMuted }
 
     static let serverColorSwatches: [String] = [
-        "#1A6E72",
-        "#1E5C8A",
-        "#166E54",
-        "#9E5610",
-        "#B82334",
-        "#9B3874",
-        "#4B5E94",
-        "#115B69"
+        "#5B7CFA",
+        "#38BDF8",
+        "#34D399",
+        "#FBBF24",
+        "#FB7185",
+        "#A78BFA",
+        "#22D3EE",
+        "#4F46E5"
     ]
 
     static func colorFromHex(_ raw: String, fallback: Color = indigo) -> Color {
@@ -259,7 +299,7 @@ enum AgPalette {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         for scene in scenes {
             for window in scene.windows {
-                window.overrideUserInterfaceStyle = .light
+                window.overrideUserInterfaceStyle = skin.isLight ? .light : .dark
                 updateBarsRecursively(
                     in: window,
                     navAppearance: navAppearance,

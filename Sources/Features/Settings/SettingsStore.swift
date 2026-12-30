@@ -61,7 +61,7 @@ final class SettingsStore: ObservableObject {
         self.touchInertiaEnabled = (defaults.object(forKey: kTouchInertia) as? Bool) ?? true
         let bundleVer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
         self.appVersion = (bundleVer?.isEmpty == false) ? bundleVer! : Self.fallbackVersion
-        let initialSkin = AgSkin.jadeIce
+        let initialSkin = AgSkin.obsidian
         self.activeSkin = initialSkin
         AgPalette.applySkin(initialSkin)
     }

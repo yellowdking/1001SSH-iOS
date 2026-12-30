@@ -411,6 +411,22 @@ struct SettingsView: View {
                     .font(.system(size: 15.5, weight: .semibold))
                     .foregroundColor(AgPalette.textPrimary)
 
+                HStack {
+                    Text("主题")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(AgPalette.textPrimary)
+                    Spacer()
+                    HStack(spacing: 8) {
+                        ForEach(AgSkin.allCases, id: \.self) { skin in
+                            AgChip(title: skin.label, selected: settingsStore.activeSkin == skin) {
+                                var next = settingsStore.settings
+                                next.theme = skin.rawValue
+                                Task { await settingsStore.updateSettings(next) }
+                            }
+                        }
+                    }
+                }
+
                 AgSwitchRow(title: "命令自动补全", isOn: settingBinding(\.autocompleteEnabled))
                 if settingsStore.settings.autocompleteEnabled {
                     AgSwitchRow(title: "历史命令补全", isOn: settingBinding(\.autocompleteFromHistory))

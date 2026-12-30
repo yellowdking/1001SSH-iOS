@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates Resources/Assets.xcassets (1024x1024 opaque Jade Ice wavy >_ iOS AppIcon + AccentColor) using Python stdlib only."""
+"""Generates Resources/Assets.xcassets (1024x1024 opaque layered midnight-sapphire >_ iOS AppIcon + AccentColor) using Python stdlib only."""
 from __future__ import annotations
 
 import json
@@ -7,30 +7,6 @@ import math
 import os
 import struct
 import zlib
-
-# Exact 0..100 vector paths matching Desktop & Android 1001SSH brand icon:
-# Outer wavy rounded quadrilateral
-OUTER_CUBICS = (
-    ((27.0, 15.0), (42.0, 11.0), (58.0, 19.0), (74.0, 15.0)),
-    ((74.0, 15.0), (84.0, 13.0), (89.0, 20.0), (87.0, 31.0)),
-    ((87.0, 31.0), (84.0, 46.0), (90.0, 59.0), (86.0, 73.0)),
-    ((86.0, 73.0), (84.0, 83.0), (77.0, 88.0), (66.0, 86.0)),
-    ((66.0, 86.0), (52.0, 83.0), (39.0, 89.0), (25.0, 85.0)),
-    ((25.0, 85.0), (15.0, 83.0), (11.0, 76.0), (13.0, 65.0)),
-    ((13.0, 65.0), (16.0, 51.0), (10.0, 38.0), (14.0, 26.0)),
-    ((14.0, 26.0), (16.0, 18.0), (20.0, 16.0), (27.0, 15.0)),
-)
-
-# Inner > prompt
-CHEVRON_QUADS = (
-    ((31.0, 39.0), (41.0, 45.0), (48.0, 51.0)),
-    ((48.0, 51.0), (40.0, 57.0), (31.0, 64.0)),
-)
-
-# Inner _ underscore
-UNDERSCORE_QUADS = (
-    ((54.0, 64.0), (62.0, 62.5), (70.0, 64.5)),
-)
 
 
 def _write_json(path: str, payload: dict) -> None:
@@ -43,72 +19,6 @@ def _write_json(path: str, payload: dict) -> None:
 def _png_chunk(tag: bytes, data: bytes) -> bytes:
     crc = zlib.crc32(tag + data) & 0xFFFFFFFF
     return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
-
-
-def _sample_cubic(p0, p1, p2, p3, steps: int = 24):
-    pts = []
-    for i in range(steps):
-        t = i / steps
-        mt = 1.0 - t
-        mt2 = mt * mt
-        t2 = t * t
-        a = mt2 * mt
-        b = 3.0 * mt2 * t
-        c = 3.0 * mt * t2
-        d = t2 * t
-        pts.append((
-            a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0],
-            a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
-        ))
-    return pts
-
-
-def _sample_quad_chain(quads, steps: int = 18):
-    pts = []
-    for idx, (p0, p1, p2) in enumerate(quads):
-        start = 0 if idx == 0 else 1
-        for i in range(start, steps + 1):
-            t = i / steps
-            mt = 1.0 - t
-            pts.append((
-                mt * mt * p0[0] + 2.0 * mt * t * p1[0] + t * t * p2[0],
-                mt * mt * p0[1] + 2.0 * mt * t * p1[1] + t * t * p2[1],
-            ))
-    return pts
-
-
-def _build_segments(pts, closed: bool):
-    segs = []
-    n = len(pts)
-    limit = n if closed else n - 1
-    for i in range(limit):
-        ax, ay = pts[i]
-        bx, by = pts[(i + 1) % n]
-        dx = bx - ax
-        dy = by - ay
-        len2 = dx * dx + dy * dy
-        if len2 <= 1e-12:
-            continue
-        segs.append((ax, ay, bx, by, dx, dy, 1.0 / len2, min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)))
-    return segs
-
-
-def _min_dist_segs(px: float, py: float, segs, pad: float) -> float:
-    best2 = 1e18
-    for ax, ay, bx, by, dx, dy, inv_len2, minx, maxx, miny, maxy in segs:
-        if px < minx - pad or px > maxx + pad or py < miny - pad or py > maxy + pad:
-            continue
-        t = ((px - ax) * dx + (py - ay) * dy) * inv_len2
-        if t < 0.0:
-            t = 0.0
-        elif t > 1.0:
-            t = 1.0
-        cx = ax + t * dx - px
-        cy = ay + t * dy - py
-        d2 = cx * cx + cy * cy
-        if d2 < best2:
-            best2 = d2
-    return math.sqrt(best2)
 
 
 def _blend(dst: tuple[float, float, float], src: tuple[int, int, int], cov: float) -> tuple[float, float, float]:
@@ -132,98 +42,87 @@ def _cov_from_sdf(sdf: float, aa: float) -> float:
     return 0.5 - sdf / (2.0 * aa)
 
 
+def _rounded_rect_sdf(px: float, py: float, cx: float, cy: float, hx: float, hy: float, r: float) -> float:
+    qx = abs(px - cx) - (hx - r)
+    qy = abs(py - cy) - (hy - r)
+    return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
+
+
+def _seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    dx = bx - ax
+    dy = by - ay
+    len2 = dx * dx + dy * dy
+    if len2 <= 1e-12:
+        return math.hypot(px - ax, py - ay)
+    t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / len2))
+    return math.hypot(ax + t * dx - px, ay + t * dy - py)
+
+
 def make_ios_icon_png(size: int = 1024) -> bytes:
-    """Renders an opaque 24-bit RGB frosted Jade Ice iOS AppIcon with wavy rounded squircle and >_ glyph."""
-    outer_pts = []
-    for cub in OUTER_CUBICS:
-        outer_pts.extend(_sample_cubic(*cub, steps=20))
-    outer_segs = _build_segments(outer_pts, closed=True)
-    chev_segs = _build_segments(_sample_quad_chain(CHEVRON_QUADS, steps=16), closed=False)
-    under_segs = _build_segments(_sample_quad_chain(UNDERSCORE_QUADS, steps=12), closed=False)
+    """Renders an opaque 24-bit RGB layered midnight-sapphire iOS AppIcon with >_ terminal glyph."""
+    scale = 100.0 / size
+    aa = max(1.0 * scale, 0.16)
+    stroke_r = 3.7
 
-    # Slight inset inside 0..100 design space so iOS squircle mask preserves the entire wavy contour
-    design_span = 100.0 / 0.86
-    design_offset = (design_span - 100.0) * 0.5
-    scale = design_span / size
-    aa = max(1.0 * scale, 0.25)
-    stroke_r = 4.25
-
-    col_fill = (225, 233, 235)      # #E1E9EB frosted jade-ice fill
-    col_stroke = (26, 110, 114)     # #1A6E72 glacier jade
-    col_chev = (19, 32, 36)         # #132024 obsidian-jade ink
-    col_under = (26, 110, 114)      # #1A6E72 glacier jade
-
-    outer_pad = stroke_r + aa + 1.0
-    glyph_pad = stroke_r + aa + 1.0
+    col_inner_fill = (7, 13, 29)       # #070D1D deep terminal slate
+    col_inner_rim = (96, 165, 250)     # #60A5FA sapphire edge
+    col_top_sheen = (147, 197, 253)    # #93C5FD upper radial sheen
+    col_chev = (248, 250, 252)         # #F8FAFC crisp white >
+    col_under = (56, 189, 248)         # #38BDF8 sky cyan _
 
     rows = []
-    hypot = math.hypot
     inv_size = 1.0 / size
+    hypot = math.hypot
     for y in range(size):
-        py = (y + 0.5) * scale - design_offset
+        py = (y + 0.5) * scale
         t_y = (y + 0.5) * inv_size
         row = bytearray([0])
-
-        crossings = []
-        n = len(outer_pts)
-        j = n - 1
-        for i in range(n):
-            xi, yi = outer_pts[i]
-            xj, yj = outer_pts[j]
-            if (yi > py) != (yj > py):
-                crossings.append((xj - xi) * (py - yi) / (yj - yi) + xi)
-            j = i
-        crossings.sort()
-
-        in_outer_y = 7.0 <= py <= 93.0
-        in_glyph_y = 32.0 <= py <= 72.0
-        mist_y = (t_y * 100.0 - 24.0) * 0.017
-
+        in_inner_y = 14.0 <= py <= 86.0
+        in_glyph_y = 32.0 <= py <= 68.0
         for x in range(size):
-            px = (x + 0.5) * scale - design_offset
+            px = (x + 0.5) * scale
             t_x = (x + 0.5) * inv_size
 
-            # Full-bleed frosted jade-ice gradient background (#D7E1E3 -> #BCCAD0)
-            grad_t = max(0.0, min(1.0, 0.55 * t_x + 0.45 * t_y))
-            bg_r = 215.0 + (188.0 - 215.0) * grad_t
-            bg_g = 225.0 + (202.0 - 225.0) * grad_t
-            bg_b = 227.0 + (208.0 - 227.0) * grad_t
-            mist = max(0.0, 1.0 - hypot((t_x * 100.0 - 28.0) * 0.017, mist_y))
-            if mist > 0.0:
-                bg_r = min(240.0, bg_r + mist * 12.0)
-                bg_g = min(245.0, bg_g + mist * 12.0)
-                bg_b = min(246.0, bg_b + mist * 10.0)
+            # Layered midnight-sapphire background (#1D4ED8 -> #172554 -> #0A1022)
+            gt = max(0.0, min(1.0, 0.35 * t_x + 0.65 * t_y))
+            if gt < 0.5:
+                k = gt * 2.0
+                bg_r = 29.0 + (23.0 - 29.0) * k
+                bg_g = 78.0 + (37.0 - 78.0) * k
+                bg_b = 216.0 + (84.0 - 216.0) * k
+            else:
+                k = (gt - 0.5) * 2.0
+                bg_r = 23.0 + (10.0 - 23.0) * k
+                bg_g = 37.0 + (16.0 - 37.0) * k
+                bg_b = 84.0 + (34.0 - 84.0) * k
             rgb = (bg_r, bg_g, bg_b)
 
-            if in_outer_y and 6.0 <= px <= 94.0:
-                d_edge = _min_dist_segs(px, py, outer_segs, outer_pad)
-                inside = False
-                for cx_val in crossings:
-                    if px < cx_val:
-                        break
-                    inside = not inside
+            # Upper-left subtle sapphire aura
+            aura = max(0.0, 1.0 - hypot((px - 30.0) / 56.0, (py - 20.0) / 48.0))
+            if aura > 0.0:
+                rgb = _blend(rgb, col_top_sheen, aura * aura * 0.24)
 
-                signed_fill = -d_edge if inside else d_edge
-                cov_fill = _cov_from_sdf(signed_fill, aa)
+            if in_inner_y and 12.0 <= px <= 88.0:
+                sd = _rounded_rect_sdf(px, py, 50.0, 50.0, 35.0, 33.0, 14.0)
+                cov_fill = _cov_from_sdf(sd, aa)
                 if cov_fill > 0.0:
-                    rgb = _blend(rgb, col_fill, cov_fill * 0.88)
+                    rgb = _blend(rgb, col_inner_fill, cov_fill * 0.56)
+                cov_rim = _cov_from_sdf(abs(sd) - 0.85, aa)
+                if cov_rim > 0.0:
+                    rgb = _blend(rgb, col_inner_rim, cov_rim * 0.42)
 
-                if d_edge <= outer_pad:
-                    cov_stroke = _cov_from_sdf(d_edge - stroke_r, aa)
-                    if cov_stroke > 0.0:
-                        rgb = _blend(rgb, col_stroke, cov_stroke)
-
-                if in_glyph_y and 24.0 <= px <= 78.0:
-                    if px <= 56.0:
-                        d_chev = _min_dist_segs(px, py, chev_segs, glyph_pad)
-                        cov_chev = _cov_from_sdf(d_chev - stroke_r, aa)
-                        if cov_chev > 0.0:
-                            rgb = _blend(rgb, col_chev, cov_chev)
-                    if px >= 47.0 and py >= 55.0:
-                        d_under = _min_dist_segs(px, py, under_segs, glyph_pad)
-                        cov_under = _cov_from_sdf(d_under - stroke_r, aa)
-                        if cov_under > 0.0:
-                            rgb = _blend(rgb, col_under, cov_under)
+            if in_glyph_y and 23.0 <= px <= 77.0:
+                if px <= 52.0:
+                    d1 = _seg_dist(px, py, 29.0, 38.0, 46.0, 50.0)
+                    d2 = _seg_dist(px, py, 46.0, 50.0, 29.0, 62.0)
+                    cov_c = _cov_from_sdf(min(d1, d2) - stroke_r, aa)
+                    if cov_c > 0.0:
+                        rgb = _blend(rgb, col_chev, cov_c)
+                if px >= 47.0 and py >= 56.0:
+                    d_u = _seg_dist(px, py, 52.0, 62.0, 71.0, 62.0)
+                    cov_u = _cov_from_sdf(d_u - stroke_r, aa)
+                    if cov_u > 0.0:
+                        rgb = _blend(rgb, col_under, cov_u)
 
             row.extend((
                 max(0, min(255, int(rgb[0] + 0.5))),
@@ -233,7 +132,6 @@ def make_ios_icon_png(size: int = 1024) -> bytes:
         rows.append(bytes(row))
 
     raw = b"".join(rows)
-    # Color type 2 = 8-bit TrueColor RGB (opaque — required by iOS actool without alpha warnings)
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
     return (
         b"\x89PNG\r\n\x1a\n"
@@ -276,9 +174,9 @@ def main() -> None:
                         "color-space": "srgb",
                         "components": {
                             "alpha": "1.000",
-                            "blue": "0x72",
-                            "green": "0x6E",
-                            "red": "0x1A",
+                            "blue": "0xFA",
+                            "green": "0x7C",
+                            "red": "0x5B",
                         },
                     },
                     "idiom": "universal",

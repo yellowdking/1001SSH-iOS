@@ -82,8 +82,9 @@ final class TerminalCanvasUIView: TerminalKeyResponderView, UIPointerInteraction
         let skin = AgPalette.currentSkin
         isOpaque = true
         backgroundColor = TerminalColors.uiColor(TerminalColors.defaultBG(for: skin))
-        if keyboardAppearance != .light {
-            keyboardAppearance = .light
+        let desiredKeyboard: UIKeyboardAppearance = skin.isLight ? .light : .dark
+        if keyboardAppearance != desiredKeyboard {
+            keyboardAppearance = desiredKeyboard
             if isFirstResponder {
                 reloadInputViews()
             }

@@ -126,19 +126,19 @@ enum TerminalColors {
     }
 
     static func defaultFG(for skin: AgSkin) -> UInt32 {
-        0xFF132024
+        skin.isLight ? 0xFF111827 : 0xFFE6EDF7
     }
 
     static func defaultBG(for skin: AgSkin) -> UInt32 {
-        0xFFCCD5D7
+        skin.isLight ? 0xFFFAFBFD : 0xFF0D1117
     }
 
     static func cursorColor(for skin: AgSkin) -> UInt32 {
-        0xE61A6E72
+        skin.isLight ? 0xFF3B63F6 : 0xFF60A5FA
     }
 
     static func selectionTint(for skin: AgSkin) -> UInt32 {
-        0xFF1A6E72
+        skin.isLight ? 0xFF3B63F6 : 0xFF5B7CFA
     }
 
     static func uiColor(_ argb: UInt32, alphaScale: CGFloat = 1.0) -> UIColor {
@@ -146,41 +146,62 @@ enum TerminalColors {
         return UIColor(red: c.r, green: c.g, blue: c.b, alpha: min(1.0, max(0.0, c.a * alphaScale)))
     }
 
-    private static let jadeIceAnsi16: [UInt32] = [
-        0xFF132024, // 0 black (obsidian-jade ink)
-        0xFFA61B29, // 1 red
-        0xFF0F6349, // 2 green
-        0xFF7E4A08, // 3 yellow
-        0xFF1B4E8A, // 4 blue
-        0xFF66298A, // 5 magenta
-        0xFF115B69, // 6 cyan
-        0xFF3B4F55, // 7 white
-        0xFF4A6066, // 8 bright black
-        0xFF8E1522, // 9 bright red
-        0xFF0B513B, // 10 bright green
-        0xFF6B3D06, // 11 bright yellow
-        0xFF153E70, // 12 bright blue
-        0xFF521E70, // 13 bright magenta
-        0xFF0C4954, // 14 bright cyan
-        0xFF0B1518  // 15 bright white
+    private static let obsidianAnsi16: [UInt32] = [
+        0xFF1F2937, // 0 black
+        0xFFFB7185, // 1 red
+        0xFF34D399, // 2 green
+        0xFFFBBF24, // 3 yellow
+        0xFF60A5FA, // 4 blue
+        0xFFC084FC, // 5 magenta
+        0xFF22D3EE, // 6 cyan
+        0xFFCBD5E1, // 7 white
+        0xFF64748B, // 8 bright black
+        0xFFFDA4AF, // 9 bright red
+        0xFF6EE7B7, // 10 bright green
+        0xFFFDE047, // 11 bright yellow
+        0xFF93C5FD, // 12 bright blue
+        0xFFD8B4FE, // 13 bright magenta
+        0xFF67E8F9, // 14 bright cyan
+        0xFFF8FAFC  // 15 bright white
     ]
 
-    static func ansi16Palette(for skin: AgSkin = .jadeIce) -> [UInt32] {
-        jadeIceAnsi16
+    private static let daylightAnsi16: [UInt32] = [
+        0xFF111827, // 0 black
+        0xFFB91C1C, // 1 red
+        0xFF047857, // 2 green
+        0xFFA16207, // 3 yellow
+        0xFF1D4ED8, // 4 blue
+        0xFF7E22CE, // 5 magenta
+        0xFF0E7490, // 6 cyan
+        0xFF475569, // 7 white
+        0xFF64748B, // 8 bright black
+        0xFF991B1B, // 9 bright red
+        0xFF065F46, // 10 bright green
+        0xFF854D0E, // 11 bright yellow
+        0xFF1E40AF, // 12 bright blue
+        0xFF6B21A8, // 13 bright magenta
+        0xFF155E75, // 14 bright cyan
+        0xFF0F172A  // 15 bright white
+    ]
+
+    static func ansi16Palette(for skin: AgSkin = AgPalette.currentSkin) -> [UInt32] {
+        skin.isLight ? daylightAnsi16 : obsidianAnsi16
     }
 
     static func ansi256(_ index: Int, skin: AgSkin = AgPalette.currentSkin) -> UInt32 {
         let idx = max(0, min(255, index))
+        let pal = ansi16Palette(for: skin)
         if idx < 16 {
-            return jadeIceAnsi16[idx]
+            return pal[idx]
         }
-        // Remap KeywordHighlighter daylight-unfriendly 256-color accents to legible Jade Ice inks
-        switch idx {
-        case 203: return jadeIceAnsi16[1]
-        case 221: return jadeIceAnsi16[3]
-        case 114: return jadeIceAnsi16[2]
-        case 117: return jadeIceAnsi16[6]
-        default: break
+        if skin.isLight {
+            switch idx {
+            case 203: return pal[1]
+            case 221: return pal[3]
+            case 114: return pal[2]
+            case 117: return pal[6]
+            default: break
+            }
         }
         let rawColor: UInt32
         if idx < 232 {
@@ -193,7 +214,7 @@ enum TerminalColors {
             let gray = 8 + (idx - 232) * 10
             rawColor = rgb(gray, gray, gray)
         }
-        return adaptAnsi256ForDaylight(rawColor)
+        return skin.isLight ? adaptAnsi256ForDaylight(rawColor) : rawColor
     }
 
     private static func adaptAnsi256ForDaylight(_ argb: UInt32) -> UInt32 {

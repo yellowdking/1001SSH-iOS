@@ -292,7 +292,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     var appProxyPassword: String
 
     init(
-        theme: String = "jade_ice",
+        theme: String = "obsidian",
         autocompleteEnabled: Bool = true, autocompleteFromHistory: Bool = true, autoOpenSftp: Bool = false,
         terminalFontFamily: String = "Menlo, SF Mono, PingFang SC, monospace", terminalFontSize: Int = 14,
         scrollbackLines: Int = 2000,
@@ -334,7 +334,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        theme = AgSkin.from(c.decodeString(.theme, default: "jade_ice")).rawValue
+        theme = AgSkin.from(c.decodeString(.theme, default: "obsidian")).rawValue
         autocompleteEnabled = c.decodeBool(.autocompleteEnabled, default: true)
         autocompleteFromHistory = c.decodeBool(.autocompleteFromHistory, default: true)
         autoOpenSftp = c.decodeBool(.autoOpenSftp, default: false)

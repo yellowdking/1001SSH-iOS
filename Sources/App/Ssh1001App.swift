@@ -45,7 +45,7 @@ private struct AppContent: View {
                     .zIndex(999)
             }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(settingsStore.activeSkin.isLight ? .light : .dark)
         .animation(.easeOut(duration: 0.15), value: lock.showPrivacyShield)
     }
 }

@@ -98,7 +98,7 @@ class TerminalKeyResponderView: UIView, UITextInput {
     var smartDashesType: UITextSmartDashesType = .no
     var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
     var keyboardType: UIKeyboardType = .default
-    var keyboardAppearance: UIKeyboardAppearance = .light
+    var keyboardAppearance: UIKeyboardAppearance = AgPalette.currentSkin.isLight ? .light : .dark
     var returnKeyType: UIReturnKeyType = .default
 
     func setPreferASCIIKeyboard(_ preferASCII: Bool) {

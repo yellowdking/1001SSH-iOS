@@ -420,7 +420,7 @@ struct StoreInjection: ViewModifier {
     func body(content: Content) -> some View {
         content
             .id(settingsStore.activeSkin)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(settingsStore.activeSkin.isLight ? .light : .dark)
             .environmentObject(app)
             .environmentObject(app.toast)
             .environmentObject(app.router)
