@@ -273,6 +273,11 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
         let refreshIndex: Bool
     }
 
+    private struct OpsHealthPreviewUpdatesPayload: Codable, Sendable {
+        let sessionId: String
+        let securityOnly: Bool
+    }
+
     private struct OpsHealthInspectLogsPayload: Codable, Sendable {
         let sessionId: String
         let itemId: String
@@ -286,6 +291,10 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
 
     func opsHealthCheck(sessionId: String, deep: Bool = true, refreshIndex: Bool = false) async throws -> ServerHealthReport {
         try await call("opsHealthCheck", OpsHealthCheckPayload(sessionId: sessionId, deep: deep, refreshIndex: refreshIndex))
+    }
+
+    func opsHealthPreviewUpdates(sessionId: String, securityOnly: Bool = false) async throws -> HealthUpdatePreview {
+        try await call("opsHealthPreviewUpdates", OpsHealthPreviewUpdatesPayload(sessionId: sessionId, securityOnly: securityOnly))
     }
 
     func opsHealthInspectIssueLogs(sessionId: String, itemId: String, detail: String = "") async throws -> String {

@@ -204,6 +204,94 @@ struct ServerHealthReport: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+struct HealthUpdatePreviewItem: Codable, Identifiable, Equatable, Hashable, Sendable {
+    var id: String { name }
+    var name: String
+    var security: Bool
+    var kernel: Bool
+    var highImpact: Bool
+    var detail: String
+
+    init(
+        name: String = "",
+        security: Bool = false,
+        kernel: Bool = false,
+        highImpact: Bool = false,
+        detail: String = ""
+    ) {
+        self.name = name
+        self.security = security
+        self.kernel = kernel
+        self.highImpact = highImpact
+        self.detail = detail
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, security, kernel, highImpact, detail
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = c.decodeString(.name)
+        security = c.decodeBool(.security)
+        kernel = c.decodeBool(.kernel)
+        highImpact = c.decodeBool(.highImpact)
+        detail = c.decodeString(.detail)
+    }
+}
+
+struct HealthUpdatePreview: Codable, Equatable, Hashable, Sendable {
+    var osFamily: String
+    var securityOnly: Bool
+    var totalCount: Int
+    var securityCount: Int
+    var hasKernelUpdate: Bool
+    var kernelPackages: [String]
+    var highImpactNames: [String]
+    var packages: [HealthUpdatePreviewItem]
+    var commandPreview: String
+
+    init(
+        osFamily: String = "",
+        securityOnly: Bool = false,
+        totalCount: Int = 0,
+        securityCount: Int = 0,
+        hasKernelUpdate: Bool = false,
+        kernelPackages: [String] = [],
+        highImpactNames: [String] = [],
+        packages: [HealthUpdatePreviewItem] = [],
+        commandPreview: String = ""
+    ) {
+        self.osFamily = osFamily
+        self.securityOnly = securityOnly
+        self.totalCount = totalCount
+        self.securityCount = securityCount
+        self.hasKernelUpdate = hasKernelUpdate
+        self.kernelPackages = kernelPackages
+        self.highImpactNames = highImpactNames
+        self.packages = packages
+        self.commandPreview = commandPreview
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case osFamily, securityOnly, totalCount, securityCount, hasKernelUpdate
+        case kernelPackages, highImpactNames, packages, commandPreview
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        osFamily = c.decodeString(.osFamily)
+        securityOnly = c.decodeBool(.securityOnly)
+        totalCount = c.decodeInt(.totalCount)
+        securityCount = c.decodeInt(.securityCount)
+        hasKernelUpdate = c.decodeBool(.hasKernelUpdate)
+        kernelPackages = c.decodeArray(.kernelPackages)
+        highImpactNames = c.decodeArray(.highImpactNames)
+        packages = c.decodeArray(.packages)
+        commandPreview = c.decodeString(.commandPreview)
+    }
+}
+
 struct HealthActionProgressEvent: Codable, Identifiable, Equatable, Hashable, Sendable {
     var id: String { "\(sessionId)-\(actionId)" }
     var sessionId: String

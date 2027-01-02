@@ -281,7 +281,10 @@ private struct ActiveTerminalSessionContainer: View {
                 Divider().overlay(AgPalette.border)
                 MonitorBarView(
                     metrics: metrics,
-                    healthPill: OpsHealthPolicy.formatMonitorPill(for: ops.healthReportsBySession[session.sessionId]),
+                    healthPill: OpsHealthPolicy.formatMonitorPill(
+                        for: ops.healthReportsBySession[session.sessionId],
+                        busyActionId: ops.healthBusyActionBySession[session.sessionId]
+                    ),
                     onTapHealth: {
                         opsInitialTab = .health
                         openConnectedSheet { showOpsSheet = true }

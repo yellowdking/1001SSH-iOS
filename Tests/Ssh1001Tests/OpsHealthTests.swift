@@ -24,6 +24,15 @@ final class OpsHealthTests: XCTestCase {
         XCTAssertTrue(
             OpsHealthPolicy.filterSafeCleanupActions(["upgrade_security", "reboot_server", "create_swap"]).isEmpty
         )
+        XCTAssertTrue(OpsHealthPolicy.isStandaloneActionAllowed("upgrade_security"))
+        XCTAssertTrue(OpsHealthPolicy.isStandaloneActionAllowed("upgrade_kernel"))
+        XCTAssertTrue(OpsHealthPolicy.isStandaloneActionAllowed("upgrade_all"))
+        XCTAssertTrue(OpsHealthPolicy.isStandaloneActionAllowed("reboot_server"))
+        XCTAssertFalse(OpsHealthPolicy.isStandaloneActionAllowed("create_swap"))
+        XCTAssertFalse(OpsHealthPolicy.isStandaloneActionAllowed("disable_ssh_password"))
+        XCTAssertEqual(OpsHealthPolicy.formatMonitorPill(for: nil, busyActionId: "upgrade_security"), HealthPillUi(label: "更新中", tone: .info))
+        XCTAssertEqual(OpsHealthPolicy.formatMonitorPill(for: nil, busyActionId: "reboot_server"), HealthPillUi(label: "重启中", tone: .warning))
+        XCTAssertEqual(OpsHealthPolicy.formatMonitorPill(for: nil, busyActionId: "cleanup"), HealthPillUi(label: "清理中", tone: .info))
     }
 
     func testPolicyPartitionsItemsAndFormatsQuietMonitorPill() {
@@ -150,6 +159,15 @@ final class OpsHealthTests: XCTestCase {
             actionIds: ["upgrade_security", "reboot_server", "create_swap"]
         )
         XCTAssertFalse(forbiddenOK)
+        let blockedSwap = await app.ops.runStandaloneHealthAction(sessionId: "sess-h1", actionId: "create_swap")
+        XCTAssertFalse(blockedSwap)
+        let blockedSsh = await app.ops.runStandaloneHealthAction(sessionId: "sess-h1", actionId: "disable_ssh_password")
+        XCTAssertFalse(blockedSsh)
+
+        let previewJSON = #"{"osFamily":"debian","totalCount":2,"securityCount":1,"hasKernelUpdate":true,"packages":[{"name":"openssl","security":true},{"name":"linux-image-6.1","kernel":true}]}"#
+        let preview = try JSONDecoder().decode(HealthUpdatePreview.self, from: Data(previewJSON.utf8))
+        XCTAssertEqual(preview.packages.count, 2)
+        XCTAssertTrue(preview.hasKernelUpdate)
 
         // Pruning closed sessions removes health caches cleanly
         app.ops.pruneClosedSessions(activeSessionIds: Set(["other-session"]))

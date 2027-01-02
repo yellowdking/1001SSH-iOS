@@ -386,6 +386,7 @@ final class AppCoordinator: ObservableObject {
             if protected || lock.isLocked { lock.showPrivacyShield = true }
             let hasWork = terminal.hasActiveWork || sftp.hasActiveTransfers
                 || sync.activeSyncFlow?.isActiveFlow == true || tunnels.hasRunningTunnels || batch.isExecuting
+                || ops.hasActiveHealthWork
             bgGuard.handleDidEnterBackground(hasActiveWork: hasWork)
         case .active:
             router.isSceneActive = true

@@ -228,7 +228,7 @@ struct OpsDrawerSheet: View {
                                 .foregroundColor(AgPalette.cyan)
                         }
                     }
-                    .disabled(isLoading || (selectedTab == .health && ops.healthCleaningSessions.contains(session.sessionId)))
+                    .disabled(isLoading || (selectedTab == .health && ops.healthBusyActionBySession[session.sessionId] != nil))
                 }
             }
             .task(id: session.sessionId) {

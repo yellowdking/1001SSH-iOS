@@ -12,13 +12,21 @@ struct HealthPillUi: Equatable, Sendable {
 }
 
 /// Mobile health scope policy:
-/// Read-only self-check + AI diagnostic log copy + zero-side-effect L1 disk firefighting cleanup only.
-/// Never exposes package/kernel upgrades, Swap creation, reboot, or SSH auth mutations on iOS.
+/// - Batchable safe L1 disk firefighting cleanup: clean_journal, clean_pkg_cache, clean_docker_dangling.
+/// - Standalone confirmed L2/L3 ops: upgrade_security, upgrade_kernel, upgrade_all, reboot_server.
+/// - Desktop-only (blocked on mobile): create_swap, disable_ssh_password.
 enum OpsHealthPolicy {
     static let safeCleanupActionIds: Set<String> = [
         "clean_journal",
         "clean_pkg_cache",
         "clean_docker_dangling"
+    ]
+
+    static let standaloneActionIds: Set<String> = [
+        "upgrade_security",
+        "upgrade_kernel",
+        "upgrade_all",
+        "reboot_server"
     ]
 
     static let issueLogSupportedItemIds: Set<String> = [
@@ -41,6 +49,28 @@ enum OpsHealthPolicy {
             }
         }
         return result
+    }
+
+    static func isStandaloneActionAllowed(_ actionId: String) -> Bool {
+        standaloneActionIds.contains(actionId.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    static func isUpgradeAction(_ actionId: String?) -> Bool {
+        guard let id = actionId else { return false }
+        return id == "upgrade_security" || id == "upgrade_kernel" || id == "upgrade_all"
+    }
+
+    static func actionTitle(_ actionId: String) -> String {
+        switch actionId {
+        case "upgrade_security": return "安全更新"
+        case "upgrade_kernel": return "内核更新"
+        case "upgrade_all": return "全部更新"
+        case "reboot_server": return "重启服务器"
+        case "clean_journal": return "清理系统日志"
+        case "clean_pkg_cache": return "清理软件包缓存"
+        case "clean_docker_dangling": return "清理 Docker 缓存"
+        default: return "执行操作"
+        }
     }
 
     static func selectSafeCleanupItems(from report: ServerHealthReport) -> [HealthCheckItem] {
@@ -67,7 +97,16 @@ enum OpsHealthPolicy {
         item.severity != "ok" && issueLogSupportedItemIds.contains(item.id)
     }
 
-    static func formatMonitorPill(for report: ServerHealthReport?) -> HealthPillUi? {
+    static func formatMonitorPill(for report: ServerHealthReport?, busyActionId: String? = nil) -> HealthPillUi? {
+        if let busy = busyActionId, !busy.isEmpty {
+            if busy == "reboot_server" {
+                return HealthPillUi(label: "重启中", tone: .warning)
+            }
+            if isUpgradeAction(busy) {
+                return HealthPillUi(label: "更新中", tone: .info)
+            }
+            return HealthPillUi(label: "清理中", tone: .info)
+        }
         guard let rep = report, rep.supported else { return nil }
         let safeCleanupCount = selectSafeCleanupItems(from: rep).count
         if rep.hasCritical || rep.issueCount > 0 {
