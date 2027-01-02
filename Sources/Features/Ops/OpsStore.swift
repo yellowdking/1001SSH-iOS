@@ -81,6 +81,13 @@ final class OpsStore: ObservableObject {
     @Published var applyingSetipSessions: Set<String> = []
     @Published var togglingSetipPauseSessions: Set<String> = []
     @Published var proxyDownloadProgressBySession: [String: ProxyDownloadProgressEvent] = [:]
+    @Published var healthReportsBySession: [String: ServerHealthReport] = [:]
+    @Published var healthLoadingSessions: Set<String> = []
+    @Published var healthErrorBySession: [String: String] = [:]
+    @Published var healthCleaningSessions: Set<String> = []
+    @Published var healthProgressBySession: [String: [HealthActionProgressEvent]] = [:]
+    @Published var healthLastResultsBySession: [String: [HealthActionResult]] = [:]
+    @Published var healthCopyingLogItemBySession: [String: String] = [:]
 
     nonisolated let core: Ssh1001CoreBridge
     let lock: LockStore
@@ -122,6 +129,13 @@ final class OpsStore: ObservableObject {
         applyingSetipSessions.removeAll()
         togglingSetipPauseSessions.removeAll()
         proxyDownloadProgressBySession.removeAll()
+        healthReportsBySession.removeAll()
+        healthLoadingSessions.removeAll()
+        healthErrorBySession.removeAll()
+        healthCleaningSessions.removeAll()
+        healthProgressBySession.removeAll()
+        healthLastResultsBySession.removeAll()
+        healthCopyingLogItemBySession.removeAll()
     }
 
     func pruneClosedSessions(activeSessionIds: Set<String>) {
@@ -141,6 +155,13 @@ final class OpsStore: ObservableObject {
         applyingSetipSessions = applyingSetipSessions.filter { activeSessionIds.contains($0) }
         togglingSetipPauseSessions = togglingSetipPauseSessions.filter { activeSessionIds.contains($0) }
         proxyDownloadProgressBySession = proxyDownloadProgressBySession.filter { activeSessionIds.contains($0.key) }
+        healthReportsBySession = healthReportsBySession.filter { activeSessionIds.contains($0.key) }
+        healthLoadingSessions = healthLoadingSessions.intersection(activeSessionIds)
+        healthErrorBySession = healthErrorBySession.filter { activeSessionIds.contains($0.key) }
+        healthCleaningSessions = healthCleaningSessions.intersection(activeSessionIds)
+        healthProgressBySession = healthProgressBySession.filter { activeSessionIds.contains($0.key) }
+        healthLastResultsBySession = healthLastResultsBySession.filter { activeSessionIds.contains($0.key) }
+        healthCopyingLogItemBySession = healthCopyingLogItemBySession.filter { activeSessionIds.contains($0.key) }
     }
 
     func handleDockerUpdateSummary(_ summary: DockerUpdateSummary) {

@@ -148,10 +148,22 @@ func TestIOSGlobalEngineIntegration(t *testing.T) {
 		t.Fatal("setipDeleteCombo returned false")
 	}
 
-	// Dual theme ("obsidian" default + "daylight") normalization
+	// Dual theme ("obsidian" default + "daylight") normalization & autoHealthCheck round-trip
 	initSettings := call[models.AppSettings](t, "getSettings", `{}`)
 	if initSettings.Theme != models.ThemeObsidian {
 		t.Fatalf("expected default theme %q, got %q", models.ThemeObsidian, initSettings.Theme)
+	}
+	if !initSettings.AutoHealthCheck {
+		t.Fatal("expected default AutoHealthCheck to be true")
+	}
+	initSettings.AutoHealthCheck = false
+	{
+		b, _ := json.Marshal(initSettings)
+		savedCfg := call[models.AppSettings](t, "saveSettings", string(b))
+		if savedCfg.AutoHealthCheck {
+			t.Fatal("expected AutoHealthCheck=false to persist")
+		}
+		initSettings.AutoHealthCheck = true
 	}
 	for _, tc := range []struct {
 		raw  string

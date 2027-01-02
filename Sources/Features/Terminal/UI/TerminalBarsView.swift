@@ -397,12 +397,17 @@ struct TerminalSearchBarView: View {
 
 struct MonitorBarView: View {
     let metrics: HostMetrics
+    var healthPill: HealthPillUi? = nil
+    var onTapHealth: (() -> Void)? = nil
     var onTap: (() -> Void)? = nil
 
     var body: some View {
         if metrics.supported {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    if let pill = healthPill {
+                        healthStatusPill(pill)
+                    }
                     metricPill("RTT", "\(metrics.latencyMs)ms", latencyColor(metrics.latencyMs))
                     metricPill("CPU", formatPct(metrics.cpuPercent), pctColor(metrics.cpuPercent))
                     metricPill(
@@ -433,6 +438,36 @@ struct MonitorBarView: View {
                 }
             }
         }
+    }
+
+    private func healthStatusPill(_ pill: HealthPillUi) -> some View {
+        let accent: Color
+        switch pill.tone {
+        case .danger: accent = AgPalette.red
+        case .warning: accent = AgPalette.amber
+        case .info: accent = AgPalette.cyan
+        }
+        return Button {
+            AgHaptics.lightTap()
+            if let onTapHealth {
+                onTapHealth()
+            } else {
+                onTap?()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(accent)
+                    .frame(width: 6, height: 6)
+                Text(pill.label)
+                    .font(AgFont.mono(10, weight: .semibold))
+                    .foregroundColor(accent)
+            }
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(accent.opacity(0.16)))
+        }
+        .buttonStyle(.plain)
     }
 
     private func metricPill(_ label: String, _ value: String, _ color: Color) -> some View {

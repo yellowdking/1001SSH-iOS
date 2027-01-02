@@ -26,7 +26,7 @@ final class SkinThemeTests: XCTestCase {
             dataDir: dataDir.path,
             tempDir: tempDir.path,
             deviceName: "XCTest-skin-\(tag)",
-            appVersion: "2.10.0",
+            appVersion: "2.11.0",
             deviceKeyHex: String(repeating: keyByte, count: 32)
         )
         let app = AppCoordinator(defaults: defaults)
@@ -55,8 +55,8 @@ final class SkinThemeTests: XCTestCase {
     func testDualObsidianAndDaylightSkinMetadata() {
         defer { AgPalette.applySkin(.obsidian) }
 
-        XCTAssertEqual(SettingsStore.fallbackVersion, "2.10.0")
-        XCTAssertEqual(SettingsStore.buildNumber, 21000)
+        XCTAssertEqual(SettingsStore.fallbackVersion, "2.11.0")
+        XCTAssertEqual(SettingsStore.buildNumber, 21100)
 
         XCTAssertEqual(AgSkin.allCases, [.obsidian, .daylight])
         XCTAssertEqual(AgSkin.allCases.map(\.rawValue), ["obsidian", "daylight"])

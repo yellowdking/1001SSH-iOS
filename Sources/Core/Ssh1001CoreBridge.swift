@@ -57,6 +57,48 @@ struct CoreEventEnvelope: Decodable, Sendable {
     let proxyDownload: ProxyDownloadProgressEvent?
     let webdav: WebDAVSyncView?
     let hostOs: HostOSEvent?
+    let healthReport: ServerHealthReport?
+    let healthProgress: HealthActionProgressEvent?
+
+    enum CodingKeys: String, CodingKey {
+        case type, sessionId, dataB64, path, cwd, dir, session, progress, items, status, serverId
+        case tunnel, setipPrompt, composePrompt, composeProgress, dockerUpdate, remoteProxy
+        case proxyDownload, webdav, hostOs, data
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = (try? c.decode(String.self, forKey: .type)) ?? ""
+        sessionId = try? c.decodeIfPresent(String.self, forKey: .sessionId)
+        dataB64 = try? c.decodeIfPresent(String.self, forKey: .dataB64)
+        path = try? c.decodeIfPresent(String.self, forKey: .path)
+        cwd = try? c.decodeIfPresent(String.self, forKey: .cwd)
+        dir = try? c.decodeIfPresent(String.self, forKey: .dir)
+        session = try? c.decodeIfPresent(SessionInfo.self, forKey: .session)
+        progress = try? c.decodeIfPresent(TransferProgress.self, forKey: .progress)
+        items = try? c.decodeIfPresent([SyncInboxItem].self, forKey: .items)
+        status = try? c.decodeIfPresent(SyncFlowStatus.self, forKey: .status)
+        serverId = try? c.decodeIfPresent(String.self, forKey: .serverId)
+        tunnel = try? c.decodeIfPresent(TunnelView.self, forKey: .tunnel)
+        setipPrompt = try? c.decodeIfPresent(SetipSyncPromptEvent.self, forKey: .setipPrompt)
+        composePrompt = try? c.decodeIfPresent(ComposeUpdatePrompt.self, forKey: .composePrompt)
+        composeProgress = try? c.decodeIfPresent(ComposeUpdateProgressEvent.self, forKey: .composeProgress)
+        dockerUpdate = try? c.decodeIfPresent(DockerUpdateSummary.self, forKey: .dockerUpdate)
+        remoteProxy = try? c.decodeIfPresent(RemoteProxyStatus.self, forKey: .remoteProxy)
+        proxyDownload = try? c.decodeIfPresent(ProxyDownloadProgressEvent.self, forKey: .proxyDownload)
+        webdav = try? c.decodeIfPresent(WebDAVSyncView.self, forKey: .webdav)
+        hostOs = try? c.decodeIfPresent(HostOSEvent.self, forKey: .hostOs)
+        if type == "ops:health-report" {
+            healthReport = try? c.decodeIfPresent(ServerHealthReport.self, forKey: .data)
+            healthProgress = nil
+        } else if type == "ops:health-progress" {
+            healthReport = nil
+            healthProgress = try? c.decodeIfPresent(HealthActionProgressEvent.self, forKey: .data)
+        } else {
+            healthReport = nil
+            healthProgress = nil
+        }
+    }
 }
 
 final class Ssh1001CoreBridge: @unchecked Sendable {
@@ -221,6 +263,37 @@ final class Ssh1001CoreBridge: @unchecked Sendable {
 
     func dockerProxyPullImage(sessionId: String, image: String) async throws -> Bool {
         try await call("dockerProxyPullImage", DockerPullImagePayload(sessionId: sessionId, image: image))
+    }
+
+    // MARK: - Server Health Check RPCs
+
+    private struct OpsHealthCheckPayload: Codable, Sendable {
+        let sessionId: String
+        let deep: Bool
+        let refreshIndex: Bool
+    }
+
+    private struct OpsHealthInspectLogsPayload: Codable, Sendable {
+        let sessionId: String
+        let itemId: String
+        let detail: String
+    }
+
+    private struct OpsHealthOptimizePayload: Codable, Sendable {
+        let sessionId: String
+        let actionIds: [String]
+    }
+
+    func opsHealthCheck(sessionId: String, deep: Bool = true, refreshIndex: Bool = false) async throws -> ServerHealthReport {
+        try await call("opsHealthCheck", OpsHealthCheckPayload(sessionId: sessionId, deep: deep, refreshIndex: refreshIndex))
+    }
+
+    func opsHealthInspectIssueLogs(sessionId: String, itemId: String, detail: String = "") async throws -> String {
+        try await call("opsHealthInspectIssueLogs", OpsHealthInspectLogsPayload(sessionId: sessionId, itemId: itemId, detail: detail))
+    }
+
+    func opsHealthOptimize(sessionId: String, actionIds: [String]) async throws -> HealthOptimizeResult {
+        try await call("opsHealthOptimize", OpsHealthOptimizePayload(sessionId: sessionId, actionIds: actionIds))
     }
 
     func writeInput(sessionId: String, data: Data) {

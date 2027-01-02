@@ -2,11 +2,12 @@ import SwiftUI
 import UIKit
 
 enum OpsTab: Int, Hashable {
-    case ports = 0
-    case processes = 1
-    case containers = 2
-    case setip = 3
-    case proxy = 4
+    case health = 0
+    case ports = 1
+    case processes = 2
+    case containers = 3
+    case setip = 4
+    case proxy = 5
 }
 
 private struct ContainerLogsItem: Identifiable {
@@ -32,7 +33,7 @@ struct OpsDrawerSheet: View {
     @State private var logsItem: ContainerLogsItem?
     @State private var loadingLogsId: String?
 
-    init(session: SessionInfo, initialTab: OpsTab = .ports) {
+    init(session: SessionInfo, initialTab: OpsTab = .health) {
         self.session = session
         self.initialTab = initialTab
         self._selectedTab = State(initialValue: initialTab)
@@ -51,7 +52,29 @@ struct OpsDrawerSheet: View {
     }
 
     private var isLoading: Bool {
-        ops.isLoading(session.sessionId) || (selectedTab == .setip && ops.setipLoadingSessions.contains(session.sessionId))
+        switch selectedTab {
+        case .health:
+            return ops.healthLoadingSessions.contains(session.sessionId)
+        case .setip:
+            return ops.setipLoadingSessions.contains(session.sessionId)
+        default:
+            return ops.isLoading(session.sessionId)
+        }
+    }
+
+    private var healthIssueCount: Int {
+        ops.healthReportsBySession[session.sessionId]?.issueCount ?? 0
+    }
+
+    private var tabOptions: [(OpsTab, String)] {
+        [
+            (.health, healthIssueCount > 0 ? "自检 \(healthIssueCount)" : "自检"),
+            (.ports, "端口 \(snap.ports.count)"),
+            (.processes, "进程 \(snap.processes.count)"),
+            (.containers, "容器 \(snap.containers.count)"),
+            (.setip, "区域限制"),
+            (.proxy, "代理加速")
+        ]
     }
 
     private var query: String {
@@ -96,18 +119,41 @@ struct OpsDrawerSheet: View {
         NavigationStack {
             VStack(spacing: 0) {
                 VStack(spacing: 8) {
-                    AgSegmentedPicker(
-                        selection: $selectedTab,
-                        options: [
-                            (.ports, "端口 \(snap.ports.count)"),
-                            (.processes, "进程 \(snap.processes.count)"),
-                            (.containers, "容器 \(snap.containers.count)"),
-                            (.setip, "区域限制"),
-                            (.proxy, "代理加速")
-                        ]
-                    )
+                    if isRegularWidth {
+                        AgSegmentedPicker(selection: $selectedTab, options: tabOptions)
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) {
+                                ForEach(Array(tabOptions.enumerated()), id: \.offset) { _, pair in
+                                    let isSelected = selectedTab == pair.0
+                                    Button {
+                                        guard selectedTab != pair.0 else { return }
+                                        AgHaptics.selectionTick()
+                                        withAnimation(.easeInOut(duration: 0.16)) {
+                                            selectedTab = pair.0
+                                        }
+                                    } label: {
+                                        Text(pair.1)
+                                            .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                            .foregroundColor(isSelected ? .white : AgPalette.textSecondary)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 10)
+                                            .frame(height: 32)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .fill(isSelected ? AgPalette.indigo : Color.clear)
+                                            )
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                            .padding(3)
+                        }
+                        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(AgPalette.bg))
+                        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(AgPalette.border, lineWidth: 1))
+                    }
 
-                    if selectedTab != .setip && selectedTab != .proxy {
+                    if selectedTab == .ports || selectedTab == .processes || selectedTab == .containers {
                         HStack(spacing: 8) {
                             Image(systemName: "magnifyingglass")
                                 .font(.system(size: 13))
@@ -138,7 +184,8 @@ struct OpsDrawerSheet: View {
                 .padding(.vertical, 10)
                 .background(AgPalette.surface)
 
-                if selectedTab != .setip && selectedTab != .proxy, let err = ops.lastErrorBySession[session.sessionId], !err.isEmpty {
+                if (selectedTab == .ports || selectedTab == .processes || selectedTab == .containers),
+                   let err = ops.lastErrorBySession[session.sessionId], !err.isEmpty {
                     AgBanner(text: err, color: AgPalette.red)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 6)
@@ -159,7 +206,9 @@ struct OpsDrawerSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button {
                         Task {
-                            if selectedTab == .setip {
+                            if selectedTab == .health {
+                                await ops.loadHealthReport(sessionId: session.sessionId)
+                            } else if selectedTab == .setip {
                                 await ops.loadSetipState(sessionId: session.sessionId, serverId: session.serverId)
                             } else if selectedTab == .proxy {
                                 _ = try? await app.terminal.sessionProxyGetStatus(sessionId: session.sessionId)
@@ -179,15 +228,20 @@ struct OpsDrawerSheet: View {
                                 .foregroundColor(AgPalette.cyan)
                         }
                     }
-                    .disabled(isLoading)
+                    .disabled(isLoading || (selectedTab == .health && ops.healthCleaningSessions.contains(session.sessionId)))
                 }
             }
             .task(id: session.sessionId) {
+                if selectedTab == .health && ops.healthReportsBySession[session.sessionId] == nil {
+                    await ops.loadHealthReport(sessionId: session.sessionId)
+                }
                 await ops.inspect(sessionId: session.sessionId, section: "all")
                 await ops.checkDockerUpdates(sessionId: session.sessionId, force: false)
             }
             .onChange(of: selectedTab) { newTab in
-                if newTab == .containers {
+                if newTab == .health && ops.healthReportsBySession[session.sessionId] == nil && !ops.healthLoadingSessions.contains(session.sessionId) {
+                    Task { await ops.loadHealthReport(sessionId: session.sessionId) }
+                } else if newTab == .containers {
                     Task { await ops.checkDockerUpdates(sessionId: session.sessionId, force: false) }
                 }
             }
@@ -228,6 +282,10 @@ struct OpsDrawerSheet: View {
     @ViewBuilder
     private var tabContent: some View {
         switch selectedTab {
+        case .health:
+            AgReadableContainer(maxWidth: 820) {
+                OpsHealthTabView(session: session, onOpenContainers: { selectedTab = .containers })
+            }
         case .ports:
             if isLoading && snap.ports.isEmpty {
                 loadingPlaceholder

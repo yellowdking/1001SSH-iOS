@@ -328,6 +328,20 @@ final class AppCoordinator: ObservableObject {
             if !lock.isLocked, let wd = env.webdav {
                 settings.handleWebdavStatus(wd)
             }
+        case "ops:health-report":
+            if !lock.isLocked, var rep = env.healthReport {
+                if rep.sessionId.isEmpty, let sid = env.sessionId, !sid.isEmpty {
+                    rep.sessionId = sid
+                }
+                ops.handleHealthReport(rep)
+            }
+        case "ops:health-progress":
+            if !lock.isLocked, var prog = env.healthProgress {
+                if prog.sessionId.isEmpty, let sid = env.sessionId, !sid.isEmpty {
+                    prog.sessionId = sid
+                }
+                ops.handleHealthProgress(prog)
+            }
         case "vault:locked":
             lock.applyLockedUICleanup()
         default:

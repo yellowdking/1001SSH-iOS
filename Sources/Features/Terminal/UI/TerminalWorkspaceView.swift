@@ -5,6 +5,7 @@ import UIKit
 struct TerminalWorkspaceView: View {
     @EnvironmentObject private var app: AppCoordinator
     @EnvironmentObject private var terminal: TerminalStore
+    @EnvironmentObject private var ops: OpsStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var router: AppRouter
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -15,7 +16,7 @@ struct TerminalWorkspaceView: View {
     @State private var monitorCollapsed = false
     @State private var showSftpSheet = false
     @State private var showOpsSheet = false
-    @State private var opsInitialTab: OpsTab = .ports
+    @State private var opsInitialTab: OpsTab = .health
     @State private var showTunnelsSheet = false
     @State private var quickDrawerTab: Int?
     @State private var keyboardFocused = false
@@ -84,7 +85,7 @@ struct TerminalWorkspaceView: View {
                         .agAdaptiveSheet(wide: true)
                 }
                 .sheet(isPresented: $showOpsSheet, onDismiss: {
-                    opsInitialTab = .ports
+                    opsInitialTab = .health
                     restoreHardwareFocusIfNeeded()
                 }) {
                     OpsDrawerSheet(session: session, initialTab: opsInitialTab)
@@ -160,6 +161,7 @@ struct TerminalWorkspaceView: View {
 
 private struct ActiveTerminalSessionContainer: View {
     @EnvironmentObject private var terminal: TerminalStore
+    @EnvironmentObject private var ops: OpsStore
     @EnvironmentObject private var settingsStore: SettingsStore
     @EnvironmentObject private var tunnelsStore: TunnelsStore
     @EnvironmentObject private var toast: ToastCenter
@@ -239,7 +241,7 @@ private struct ActiveTerminalSessionContainer: View {
                     }
                 },
                 onOpenSftp: { openConnectedSheet { showSftpSheet = true } },
-                onOpenOps: { opsInitialTab = .ports; openConnectedSheet { showOpsSheet = true } },
+                onOpenOps: { opsInitialTab = .health; openConnectedSheet { showOpsSheet = true } },
                 onOpenTunnels: { keyboardFocused = false; AgKeyboard.dismiss(); showTunnelsSheet = true },
                 onOpenQuickDrawer: { keyboardFocused = false; AgKeyboard.dismiss(); quickDrawerTab = $0 },
                 onPaste: performClipboardPaste,
@@ -277,9 +279,18 @@ private struct ActiveTerminalSessionContainer: View {
 
             if settingsStore.settings.monitorBarEnabled, !monitorCollapsed, let metrics = terminal.sessionMetrics[session.sessionId] {
                 Divider().overlay(AgPalette.border)
-                MonitorBarView(metrics: metrics) {
-                    openConnectedSheet { showOpsSheet = true }
-                }
+                MonitorBarView(
+                    metrics: metrics,
+                    healthPill: OpsHealthPolicy.formatMonitorPill(for: ops.healthReportsBySession[session.sessionId]),
+                    onTapHealth: {
+                        opsInitialTab = .health
+                        openConnectedSheet { showOpsSheet = true }
+                    },
+                    onTap: {
+                        opsInitialTab = .ports
+                        openConnectedSheet { showOpsSheet = true }
+                    }
+                )
             }
 
             if activeBroadcastCount >= 2 {
@@ -350,7 +361,7 @@ private struct ActiveTerminalSessionContainer: View {
                         Task { await settingsStore.updateSettings(updated) }
                     },
                     onOpenOpsShortcut: {
-                        opsInitialTab = .ports
+                        opsInitialTab = .health
                         openConnectedSheet { showOpsSheet = true }
                     },
                     onOpenSftpShortcut: {

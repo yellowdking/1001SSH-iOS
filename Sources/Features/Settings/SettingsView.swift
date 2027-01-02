@@ -84,7 +84,7 @@ struct SettingsView: View {
 
     private var displayVersion: String {
         let trimmed = settingsStore.appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty { return "v2.10.0" }
+        if trimmed.isEmpty { return "v2.11.0" }
         return trimmed.lowercased().hasPrefix("v") ? trimmed : "v\(trimmed)"
     }
 
@@ -433,6 +433,7 @@ struct SettingsView: View {
                 }
                 AgSwitchRow(title: "默认英文键盘", isOn: settingBinding(\.autoSwitchEnglishIme))
                 AgSwitchRow(title: "主机状态栏", isOn: settingBinding(\.monitorBarEnabled))
+                AgSwitchRow(title: "连接后自动自检", isOn: settingBinding(\.autoHealthCheck))
                 AgSwitchRow(title: "目录跟随终端", isOn: settingBinding(\.sftpFollowTerminal))
                 AgSwitchRow(title: "连接后打开文件", isOn: settingBinding(\.autoOpenSftp))
                 AgSwitchRow(title: "防误触粘贴拦截", isOn: settingBinding(\.pasteGuardEnabled))

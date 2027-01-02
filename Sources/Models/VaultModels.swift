@@ -277,6 +277,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
     var maxHistoryEntries: Int
     var recordCommands: Bool
     var monitorBarEnabled: Bool
+    var autoHealthCheck: Bool
     var sftpFollowTerminal: Bool
     var pasteGuardEnabled: Bool
     var keywordHighlightEnabled: Bool
@@ -297,7 +298,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         terminalFontFamily: String = "Menlo, SF Mono, PingFang SC, monospace", terminalFontSize: Int = 14,
         scrollbackLines: Int = 2000,
         defaultKeepAliveSeconds: Int = 30, maxHistoryEntries: Int = 2000, recordCommands: Bool = true,
-        monitorBarEnabled: Bool = true, sftpFollowTerminal: Bool = true, pasteGuardEnabled: Bool = true,
+        monitorBarEnabled: Bool = true, autoHealthCheck: Bool = true, sftpFollowTerminal: Bool = true, pasteGuardEnabled: Bool = true,
         keywordHighlightEnabled: Bool = true, autoSwitchEnglishIme: Bool = false,
         checkUpdatesOnStartup: Bool = true, autoLockMinutes: Int = 0, syncRelayUrl: String = "",
         appProxyEnabled: Bool = false, appProxyType: String = "http",
@@ -310,7 +311,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.terminalFontSize = terminalFontSize; self.scrollbackLines = max(100, min(20000, scrollbackLines))
         self.defaultKeepAliveSeconds = defaultKeepAliveSeconds
         self.maxHistoryEntries = maxHistoryEntries; self.recordCommands = recordCommands
-        self.monitorBarEnabled = monitorBarEnabled; self.sftpFollowTerminal = sftpFollowTerminal
+        self.monitorBarEnabled = monitorBarEnabled; self.autoHealthCheck = autoHealthCheck; self.sftpFollowTerminal = sftpFollowTerminal
         self.pasteGuardEnabled = pasteGuardEnabled; self.keywordHighlightEnabled = keywordHighlightEnabled
         self.autoSwitchEnglishIme = autoSwitchEnglishIme; self.checkUpdatesOnStartup = checkUpdatesOnStartup
         self.autoLockMinutes = max(0, autoLockMinutes)
@@ -327,7 +328,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         case theme
         case autocompleteEnabled, autocompleteFromHistory, autoOpenSftp, terminalFontFamily
         case terminalFontSize, scrollbackLines, defaultKeepAliveSeconds, maxHistoryEntries, recordCommands
-        case monitorBarEnabled, sftpFollowTerminal, pasteGuardEnabled, keywordHighlightEnabled
+        case monitorBarEnabled, autoHealthCheck, sftpFollowTerminal, pasteGuardEnabled, keywordHighlightEnabled
         case autoSwitchEnglishIme, checkUpdatesOnStartup, autoLockMinutes, syncRelayUrl
         case appProxyEnabled, appProxyType, appProxyHost, appProxyPort, appProxyUsername, appProxyPassword
     }
@@ -345,6 +346,7 @@ struct AppSettings: Codable, Equatable, Hashable, Sendable {
         maxHistoryEntries = c.decodeInt(.maxHistoryEntries, default: 2000)
         recordCommands = c.decodeBool(.recordCommands, default: true)
         monitorBarEnabled = c.decodeBool(.monitorBarEnabled, default: true)
+        autoHealthCheck = c.decodeBool(.autoHealthCheck, default: true)
         sftpFollowTerminal = c.decodeBool(.sftpFollowTerminal, default: true)
         pasteGuardEnabled = c.decodeBool(.pasteGuardEnabled, default: true)
         keywordHighlightEnabled = c.decodeBool(.keywordHighlightEnabled, default: true)
